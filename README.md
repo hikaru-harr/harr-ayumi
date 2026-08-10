@@ -142,9 +142,25 @@ memory_tags      -- memories と tags の中間テーブル
 
 ---
 
-## 8. セットアップ（実装開始後に追記）
+## 8. セットアップ
 
-> プロジェクトのセットアップ手順は環境構築後に記載する。
+### 必要なもの
+- Node.js 18以上（動作確認: v22）
+- iOS/Android実機（Expo Go アプリ）またはシミュレータ／エミュレータ
+- （実装が進んだら）Supabaseプロジェクト、Cloudflare R2バケット
 
-- 必要なもの：Node.js / Expo CLI / Supabaseプロジェクト / Cloudflare R2バケット
-- 環境変数：Supabase URL・anon key、R2の認証情報 など
+### 起動手順
+```bash
+npm install          # 依存インストール
+npx expo start       # 開発サーバー起動
+```
+起動後、ターミナルのQRコードをExpo Goで読み取るか、`i`（iOS）/ `a`（Android）/ `w`（Web）で開く。
+
+### プロジェクト構成（Expo Router / SDK 57）
+- `src/app/` … 画面（ファイルベースルーティング）。`index.tsx` がホーム。
+- `src/components/` … 共通コンポーネント
+- `src/constants/`, `src/hooks/` … テーマ・フック
+- `app.json` … Expo設定 / `package.json` … 依存・スクリプト
+
+### 環境変数（今後）
+- Supabase URL・anon key、R2の認証情報 などを `.env` で管理予定。
