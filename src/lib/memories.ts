@@ -1,0 +1,115 @@
+import { supabase } from "@/lib/supabase";
+
+export type UploadInput = {
+  uri: string;
+  type: "image" | "video";
+  originalName: string | null;
+  takenAt: number; // epoch ms
+};
+
+// ArrayBuffer から SHA-256 の16進文字列を作る（まずWeb向け: crypto.subtle）
+// TODO: 実機(Hermes)対応は expo-crypto に差し替える
+async function sha256Hex(buf: ArrayBuffer): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", buf);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+// 拡張子は元ファイル名から、無ければ種別から推定
+function guessExt(input: UploadInput): string {
+  const m = input.originalName?.match(/\.([a-zA-Z0-9]+)$/);
+  if (m) return m[1].toLowerCase();
+  return input.type === "video" ? "mp4" : "jpg";
+}
+
+// メディアを Storage に保存し memories に記録する（将来R2へ差し替える地点）
+export async function uploadMemory(input: UploadInput): Promise<void> {
+  const { data: userData } = await supabase.auth.getUser();
+  const userId = userData.user?.id;
+  if (!userId) throw new Error("未ログインです");
+
+  // ローカルURIを取得してバイト列に（ハッシュ計算とアップロードで再利用）
+  const res = await fetch(input.uri);
+  const buf = await res.arrayBuffer();
+  const contentHash = await sha256Hex(buf);
+
+  const uuid = crypto.randomUUID();
+  const ext = guessExt(input);
+  const storageKey = `${userId}/${uuid}.${ext}`;
+  const contentType =
+    res.headers.get("content-type") ??
+    (input.type === "video" ? "video/mp4" : "image/jpeg");
+
+  const up = await supabase.storage
+    .from("memories")
+    .upload(storageKey, buf, { contentType, upsert: false });
+  if (up.error) throw up.error;
+
+  const ins = await supabase.from("memories").insert({
+    user_id: userId,
+    type: input.type,
+    storage_key: storageKey,
+    original_name: input.originalName,
+    content_hash: contentHash,
+    taken_at: new Date(input.takenAt).toISOString(),
+    tags: [],
+  });
+  if (ins.error) {
+    // insert に失敗したらアップロード済みファイルを掃除
+    await supabase.storage.from("memories").remove([storageKey]);
+    throw ins.error;
+  }
+}
+
+export type MemoryItem = {
+  id: string;
+  uri: string; // 署名付きURL（private バケットの一時閲覧URL）
+  type: "image" | "video";
+  originalName: string | null;
+  takenAt: number; // epoch ms
+};
+
+// 自分の memories を取得し、各メディアの署名付きURLを付けて返す（新しい順）
+export async function listMemories(): Promise<MemoryItem[]> {
+  const { data, error } = await supabase
+    .from("memories")
+    .select("id, type, storage_key, original_name, taken_at")
+    .order("taken_at", { ascending: false });
+  if (error) throw error;
+  if (!data || data.length === 0) return [];
+
+  const keys = data.map((m) => m.storage_key);
+  const signed = await supabase.storage
+    .from("memories")
+    .createSignedUrls(keys, 3600); // 1時間有効
+  if (signed.error) throw signed.error;
+
+  const urlByKey = new Map(
+    (signed.data ?? []).map((s) => [s.path, s.signedUrl]),
+  );
+
+  return data.map((m) => ({
+    id: m.id,
+    uri: urlByKey.get(m.storage_key) ?? "",
+    type: m.type === "video" ? "video" : "image",
+    originalName: m.original_name,
+    takenAt: new Date(m.taken_at).getTime(),
+  }));
+}
+
+// uri のファイル内容の SHA-256（重複チェック用）
+export async function hashOfUri(uri: string): Promise<string> {
+  const res = await fetch(uri);
+  const buf = await res.arrayBuffer();
+  return sha256Hex(buf);
+}
+
+// 自分の既存 content_hash の集合
+export async function existingHashes(): Promise<Set<string>> {
+  const { data, error } = await supabase
+    .from("memories")
+    .select("content_hash");
+  if (error) throw error;
+  return new Set((data ?? []).map((m) => m.content_hash));
+}

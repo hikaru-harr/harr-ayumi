@@ -7,10 +7,16 @@ import {
   ActivityIndicator,
   useWindowDimensions,
 } from "react-native";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { router } from "expo-router";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
+import {
+  uploadMemory,
+  listMemories,
+  hashOfUri,
+  existingHashes,
+} from "@/lib/memories";
 
 const GAP = 2; // セル間・外周の余白
 const COLUMNS = 3;
@@ -19,6 +25,7 @@ type Photo = {
   id: string;
   uri: string;
   type: "image" | "video";
+  originalName: string | null;
   takenAt: number; // 撮影日(EXIF)。取得できなければ追加日にフォールバック
   status: "uploading" | "done" | "failed";
 };
@@ -74,26 +81,52 @@ export default function Index() {
   const cellSize = (width - GAP * (COLUMNS + 1)) / COLUMNS;
 
   const [photos, setPhotos] = useState<Photo[]>([]);
+  const [notice, setNotice] = useState<string | null>(null);
   const sections = buildSections(photos);
 
-  // 擬似バックグラウンドアップロード: 一定時間後に done / failed へ
-  // TODO(次ステップ): ここを実際の R2 アップロードに差し替える
-  const uploadInBackground = (id: string) => {
-    setTimeout(() => {
-      const ok = Math.random() > 0.3; // 擬似: 3割の確率で失敗
-      setPhotos((prev) =>
-        prev.map((p) =>
-          p.id === id ? { ...p, status: ok ? "done" : "failed" } : p,
+  // 起動時に保存済みの memories を読み込んで表示（リロードしても残る）
+  useEffect(() => {
+    listMemories()
+      .then((items) =>
+        setPhotos(
+          items.map((m) => ({
+            id: m.id,
+            uri: m.uri,
+            type: m.type,
+            originalName: m.originalName,
+            takenAt: m.takenAt,
+            status: "done" as const,
+          })),
         ),
-      );
-    }, 1500);
+      )
+      .catch((e) => console.warn("listMemories failed:", e?.message ?? e));
+  }, []);
+
+  const setStatus = (id: string, status: Photo["status"]) =>
+    setPhotos((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, status } : p)),
+    );
+
+  // Storageへアップロードし memories に保存（完了/失敗でステータス更新）
+  const runUpload = (photo: Photo) => {
+    uploadMemory({
+      uri: photo.uri,
+      type: photo.type,
+      originalName: photo.originalName,
+      takenAt: photo.takenAt,
+    })
+      .then(() => setStatus(photo.id, "done"))
+      .catch((e) => {
+        console.warn("upload failed:", e?.message ?? e);
+        setStatus(photo.id, "failed");
+      });
   };
 
   const retryUpload = (id: string) => {
-    setPhotos((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, status: "uploading" } : p)),
-    );
-    uploadInBackground(id);
+    const photo = photos.find((p) => p.id === id);
+    if (!photo) return;
+    setStatus(id, "uploading");
+    runUpload(photo);
   };
 
   const handleAdd = async () => {
@@ -106,20 +139,44 @@ export default function Index() {
     if (result.canceled) return;
 
     const now = Date.now();
-    const picked: Photo[] = result.assets.map((a, i) => ({
-      id: `${now}-${i}`,
-      uri: a.uri,
-      type: a.type === "video" ? "video" : "image",
-      takenAt: parseExifDate(a.exif?.DateTimeOriginal) ?? now,
-      status: "uploading",
-    }));
+    // 内容が同じファイル(SHA-256一致)は、登録済みなら静かにスキップ
+    const existing = await existingHashes();
+    const picked: Photo[] = [];
+    let skipped = 0;
+    for (const [i, a] of result.assets.entries()) {
+      const hash = await hashOfUri(a.uri);
+      if (existing.has(hash)) {
+        skipped++;
+        continue;
+      }
+      existing.add(hash); // 同じ選択内の重複も弾く
+      picked.push({
+        id: `${now}-${i}`,
+        uri: a.uri,
+        type: a.type === "video" ? "video" : "image",
+        originalName: a.fileName ?? null,
+        takenAt: parseExifDate(a.exif?.DateTimeOriginal) ?? now,
+        status: "uploading",
+      });
+    }
     // 楽観的更新: 選んだ瞬間に先頭へ即追加し、裏でアップロード
-    setPhotos((prev) => [...picked, ...prev]);
-    picked.forEach((p) => uploadInBackground(p.id));
+    if (picked.length > 0) {
+      setPhotos((prev) => [...picked, ...prev]);
+      picked.forEach((p) => runUpload(p));
+    }
+    if (skipped > 0) {
+      setNotice(`${skipped}件は登録済みのためスキップしました`);
+      setTimeout(() => setNotice(null), 3000);
+    }
   };
 
   return (
     <View style={styles.container}>
+      {notice && (
+        <View style={styles.notice} pointerEvents="none">
+          <Text style={styles.noticeText}>{notice}</Text>
+        </View>
+      )}
       <SectionList
         sections={sections}
         keyExtractor={(row) => row.map((p) => p.id).join("-")}
@@ -280,5 +337,22 @@ const styles = StyleSheet.create({
     fontSize: 28,
     lineHeight: 30,
     fontWeight: "600",
+  },
+  notice: {
+    position: "absolute",
+    top: 8,
+    left: 0,
+    right: 0,
+    alignItems: "center",
+    zIndex: 10,
+  },
+  noticeText: {
+    color: "#fff",
+    fontSize: 13,
+    backgroundColor: "rgba(0,0,0,0.75)",
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+    overflow: "hidden",
   },
 });
