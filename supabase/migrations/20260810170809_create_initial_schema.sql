@@ -5,16 +5,21 @@
 -- ============================================================
 
 create table memories (
-  id          uuid primary key default gen_random_uuid(),
-  user_id     uuid not null references auth.users (id) on delete cascade, -- 所有ユーザー
-  type        text not null check (type in ('image', 'video')),          -- 種別（documentは将来追加）
-  storage_key text not null,            -- Storage 上のファイルパス（メディア実体の場所）
-  title       text,                     -- タイトル（任意）
-  taken_at    timestamptz not null,     -- 撮影日＝タイムラインの並び順
-  location    jsonb,                    -- 場所（任意）例: {"name":"京都","lat":35.0,"lng":135.7}
-  note        text,                     -- メモ（任意）
-  tags        text[] not null default '{}',  -- AIタグ等の名前配列（例: {"旅行","家族"}）
-  created_at  timestamptz not null default now()
+  id            uuid primary key default gen_random_uuid(),
+  user_id       uuid not null references auth.users (id) on delete cascade, -- 所有ユーザー
+  type          text not null check (type in ('image', 'video')),          -- 種別（documentは将来追加）
+  storage_key   text not null,            -- Storage上のパス {user_id}/{uuid}.{拡張子}
+  original_name text,                     -- 元のファイル名（日本語可・表示用）
+  content_hash  text not null,            -- ファイル内容のSHA-256（重複判定に使用）
+  title         text,                     -- タイトル（任意）
+  taken_at      timestamptz not null,     -- 撮影日＝タイムラインの並び順
+  location      jsonb,                    -- 場所（任意）例: {"name":"京都","lat":35.0,"lng":135.7}
+  note          text,                     -- メモ（任意）
+  tags          text[] not null default '{}',  -- AIタグ等の名前配列（例: {"旅行","家族"}）
+  created_at    timestamptz not null default now(),
+
+  -- 同一ユーザーが「全く同じ内容のファイル」を二重登録できないようにする
+  unique (user_id, content_hash)
 );
 
 -- タイムライン取得を速くする索引（ユーザーごと・新しい順）
