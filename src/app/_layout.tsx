@@ -1,4 +1,8 @@
+import { useEffect, useState } from "react";
 import { Stack } from "expo-router";
+import { Pressable, Text } from "react-native";
+import type { Session } from "@supabase/supabase-js";
+import { supabase } from "@/lib/supabase";
 
 // ディープリンク/リロードで photo に直接入っても index をアンカーにして戻れるようにする
 export const unstable_settings = {
@@ -6,13 +10,51 @@ export const unstable_settings = {
 };
 
 export default function RootLayout() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    // 起動時に現在のセッションを取得
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+      setLoading(false);
+    });
+    // ログイン/ログアウトの変化を監視
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => {
+      setSession(s);
+    });
+    return () => sub.subscription.unsubscribe();
+  }, []);
+
+  if (loading) return null; // セッション判定中はちらつき防止で何も出さない
+
   return (
     <Stack>
-      <Stack.Screen name="index" options={{ title: "タイムライン" }} />
-      <Stack.Screen
-        name="photo"
-        options={{ title: "写真", headerBackTitle: "戻る" }}
-      />
+      {/* ログイン済みのみアクセス可能 */}
+      <Stack.Protected guard={!!session}>
+        <Stack.Screen
+          name="index"
+          options={{
+            title: "タイムライン",
+            headerRight: () => (
+              <Pressable onPress={() => supabase.auth.signOut()} hitSlop={8}>
+                <Text style={{ color: "#208AEF", fontSize: 15 }}>
+                  ログアウト
+                </Text>
+              </Pressable>
+            ),
+          }}
+        />
+        <Stack.Screen
+          name="photo"
+          options={{ title: "写真", headerBackTitle: "戻る" }}
+        />
+      </Stack.Protected>
+
+      {/* 未ログインのみアクセス可能 */}
+      <Stack.Protected guard={!session}>
+        <Stack.Screen name="login" options={{ headerShown: false }} />
+      </Stack.Protected>
     </Stack>
   );
 }
