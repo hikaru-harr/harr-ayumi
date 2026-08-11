@@ -5,6 +5,7 @@ import {
   Text,
   SectionList,
   ActivityIndicator,
+  Modal,
   useWindowDimensions,
 } from "react-native";
 import { useState, useEffect } from "react";
@@ -17,6 +18,7 @@ import {
   hashOfUri,
   existingHashes,
 } from "@/lib/memories";
+import { listShares, addMemoriesToShare, type Share } from "@/lib/shares";
 
 const GAP = 2; // セル間・外周の余白
 const COLUMNS = 3;
@@ -82,6 +84,10 @@ export default function Index() {
 
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
+  const [selecting, setSelecting] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [shares, setShares] = useState<Share[]>([]);
   const sections = buildSections(photos);
 
   // 起動時に保存済みの memories を読み込んで表示（リロードしても残る）
@@ -170,6 +176,46 @@ export default function Index() {
     }
   };
 
+  const notify = (msg: string) => {
+    setNotice(msg);
+    setTimeout(() => setNotice(null), 3000);
+  };
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const exitSelect = () => {
+    setSelecting(false);
+    setSelectedIds(new Set());
+  };
+
+  const openShareModal = async () => {
+    try {
+      setShares(await listShares());
+      setShareModalOpen(true);
+    } catch (e: any) {
+      console.warn("listShares failed:", e?.message ?? e);
+    }
+  };
+
+  const addToShare = async (shareId: string) => {
+    const ids = [...selectedIds];
+    try {
+      await addMemoriesToShare(shareId, ids);
+      setShareModalOpen(false);
+      exitSelect();
+      notify(`${ids.length}件を共有に追加しました`);
+    } catch (e: any) {
+      console.warn("addMemoriesToShare failed:", e?.message ?? e);
+    }
+  };
+
   return (
     <View style={styles.container}>
       {notice && (
@@ -177,6 +223,33 @@ export default function Index() {
           <Text style={styles.noticeText}>{notice}</Text>
         </View>
       )}
+      <View style={[styles.toolbar, selecting && styles.toolbarSpread]}>
+        {selecting ? (
+          <>
+            <Pressable onPress={exitSelect} hitSlop={8}>
+              <Text style={styles.toolbarBtn}>キャンセル</Text>
+            </Pressable>
+            <Pressable
+              onPress={openShareModal}
+              disabled={selectedIds.size === 0}
+              hitSlop={8}
+            >
+              <Text
+                style={[
+                  styles.toolbarBtn,
+                  selectedIds.size === 0 && styles.toolbarDisabled,
+                ]}
+              >
+                共有に追加 ({selectedIds.size})
+              </Text>
+            </Pressable>
+          </>
+        ) : (
+          <Pressable onPress={() => setSelecting(true)} hitSlop={8}>
+            <Text style={styles.toolbarBtn}>選択</Text>
+          </Pressable>
+        )}
+      </View>
       <SectionList
         sections={sections}
         keyExtractor={(row) => row.map((p) => p.id).join("-")}
@@ -195,6 +268,10 @@ export default function Index() {
                 key={p.id}
                 onPress={() => {
                   if (p.status !== "done") return;
+                  if (selecting) {
+                    toggleSelect(p.id);
+                    return;
+                  }
                   router.push({
                     pathname: "/photo",
                     params: { uri: p.uri, type: p.type },
@@ -207,6 +284,13 @@ export default function Index() {
                   style={styles.image}
                   contentFit="cover"
                 />
+                {selecting && p.status === "done" && (
+                  <View style={styles.checkOverlay} pointerEvents="none">
+                    <Text style={styles.check}>
+                      {selectedIds.has(p.id) ? "☑" : "☐"}
+                    </Text>
+                  </View>
+                )}
                 {p.status === "done" && p.type === "video" && (
                   <View style={styles.playBadge} pointerEvents="none">
                     <Text style={styles.playIcon}>▶</Text>
@@ -243,6 +327,37 @@ export default function Index() {
       >
         <Text style={styles.fabIcon}>＋</Text>
       </Pressable>
+
+      <Modal
+        visible={shareModalOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShareModalOpen(false)}
+      >
+        <Pressable
+          style={styles.modalBackdrop}
+          onPress={() => setShareModalOpen(false)}
+        >
+          <View style={styles.modalSheet}>
+            <Text style={styles.modalTitle}>追加する共有を選択</Text>
+            {shares.length === 0 ? (
+              <Text style={styles.modalEmpty}>
+                共有がありません（「共有」画面で作成してください）
+              </Text>
+            ) : (
+              shares.map((s) => (
+                <Pressable
+                  key={s.id}
+                  style={styles.modalRow}
+                  onPress={() => addToShare(s.id)}
+                >
+                  <Text style={styles.modalRowText}>{s.name}</Text>
+                </Pressable>
+              ))
+            )}
+          </View>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
@@ -354,5 +469,65 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 20,
     overflow: "hidden",
+  },
+  toolbar: {
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: "#eee",
+  },
+  toolbarSpread: {
+    justifyContent: "space-between",
+  },
+  toolbarBtn: {
+    color: "#208AEF",
+    fontSize: 15,
+    fontWeight: "600",
+  },
+  toolbarDisabled: {
+    color: "#aaa",
+  },
+  checkOverlay: {
+    position: "absolute",
+    top: 4,
+    right: 4,
+  },
+  check: {
+    fontSize: 20,
+    color: "#fff",
+    textShadowColor: "rgba(0,0,0,0.7)",
+    textShadowRadius: 3,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.4)",
+    justifyContent: "flex-end",
+  },
+  modalSheet: {
+    backgroundColor: "#fff",
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    padding: 20,
+    paddingBottom: 40,
+    gap: 4,
+  },
+  modalTitle: {
+    fontSize: 16,
+    fontWeight: "700",
+    marginBottom: 8,
+  },
+  modalEmpty: {
+    color: "#888",
+    paddingVertical: 12,
+  },
+  modalRow: {
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: "#eee",
+  },
+  modalRowText: {
+    fontSize: 16,
   },
 });

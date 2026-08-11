@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Stack } from "expo-router";
+import { Stack, router } from "expo-router";
 import { Pressable, Text } from "react-native";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
@@ -36,6 +36,11 @@ export default function RootLayout() {
           name="index"
           options={{
             title: "タイムライン",
+            headerLeft: () => (
+              <Pressable onPress={() => router.push("/shares")} hitSlop={8}>
+                <Text style={{ color: "#208AEF", fontSize: 15 }}>共有</Text>
+              </Pressable>
+            ),
             headerRight: () => (
               <Pressable onPress={() => supabase.auth.signOut()} hitSlop={8}>
                 <Text style={{ color: "#208AEF", fontSize: 15 }}>
@@ -48,6 +53,14 @@ export default function RootLayout() {
         <Stack.Screen
           name="photo"
           options={{ title: "写真", headerBackTitle: "戻る" }}
+        />
+        <Stack.Screen
+          name="shares"
+          options={{ title: "共有", headerBackTitle: "戻る" }}
+        />
+        <Stack.Screen
+          name="shares/[id]"
+          options={{ title: "共有", headerBackTitle: "戻る" }}
         />
       </Stack.Protected>
 

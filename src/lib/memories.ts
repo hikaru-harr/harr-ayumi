@@ -113,3 +113,34 @@ export async function existingHashes(): Promise<Set<string>> {
   if (error) throw error;
   return new Set((data ?? []).map((m) => m.content_hash));
 }
+
+// 指定した共有(箱)に入っている memories を取得（署名付きURL付き・新しい順）
+export async function listShareMemories(
+  shareId: string,
+): Promise<MemoryItem[]> {
+  const { data, error } = await supabase
+    .from("memories")
+    .select("id, type, storage_key, original_name, taken_at")
+    .contains("share_ids", [shareId])
+    .order("taken_at", { ascending: false });
+  if (error) throw error;
+  if (!data || data.length === 0) return [];
+
+  const keys = data.map((m) => m.storage_key);
+  const signed = await supabase.storage
+    .from("memories")
+    .createSignedUrls(keys, 3600);
+  if (signed.error) throw signed.error;
+
+  const urlByKey = new Map(
+    (signed.data ?? []).map((s) => [s.path, s.signedUrl]),
+  );
+
+  return data.map((m) => ({
+    id: m.id,
+    uri: urlByKey.get(m.storage_key) ?? "",
+    type: m.type === "video" ? "video" : "image",
+    originalName: m.original_name,
+    takenAt: new Date(m.taken_at).getTime(),
+  }));
+}
