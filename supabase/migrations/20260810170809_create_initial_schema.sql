@@ -34,6 +34,9 @@ create index memories_tags_idx on memories using gin (tags);
 -- ============================================================
 alter table memories enable row level security;
 
+-- ログインユーザー(authenticated)にテーブル操作を許可（触れる行は下のRLSで自分のみに制限）
+grant select, insert, update, delete on memories to authenticated;
+
 create policy "select_own_memories" on memories
   for select using (auth.uid() = user_id);
 create policy "insert_own_memories" on memories
