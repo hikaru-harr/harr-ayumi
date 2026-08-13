@@ -11,6 +11,7 @@ import {
 import { Image } from "expo-image";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import JSZip from "jszip";
 import { fetchPublicShare, type PublicShareItem } from "@/lib/shares";
 
 const GAP = 2;
@@ -35,6 +36,29 @@ function download(item: PublicShareItem) {
   a.remove();
 }
 
+// 全写真を1つのzipにまとめてダウンロード（クライアント側）
+async function downloadAll(items: PublicShareItem[], zipName: string) {
+  if (typeof document === "undefined") return;
+  const zip = new JSZip();
+  for (const [i, item] of items.entries()) {
+    const res = await fetch(item.url);
+    const blob = await res.blob();
+    const ext = item.type === "video" ? "mp4" : "jpg";
+    const fname =
+      item.originalName || `${String(i + 1).padStart(3, "0")}.${ext}`;
+    zip.file(fname, blob);
+  }
+  const content = await zip.generateAsync({ type: "blob" });
+  const url = URL.createObjectURL(content);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${zipName}.zip`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
 export default function PublicShare() {
   const { token } = useLocalSearchParams<{ token: string }>();
   const { width } = useWindowDimensions();
@@ -44,6 +68,7 @@ export default function PublicShare() {
   const [needPassword, setNeedPassword] = useState(false);
   const [pwError, setPwError] = useState(false);
   const [password, setPassword] = useState("");
+  const [zipping, setZipping] = useState(false);
 
   const load = (pw?: string) => {
     setState({ loading: true });
@@ -64,6 +89,17 @@ export default function PublicShare() {
         }
       })
       .catch(() => setState({ loading: false, error: "network" }));
+  };
+
+  const handleDownloadAll = async () => {
+    if (!state.items?.length) return;
+    setZipping(true);
+    try {
+      await downloadAll(state.items, state.name ?? "share");
+    } catch (e: any) {
+      console.warn("zip failed:", e?.message ?? e);
+    }
+    setZipping(false);
   };
 
   useEffect(() => {
@@ -121,6 +157,18 @@ export default function PublicShare() {
   return (
     <View style={styles.container}>
       <Stack.Screen options={{ title: state.name ?? "Ayumi" }} />
+      <Pressable
+        style={styles.allBtn}
+        onPress={handleDownloadAll}
+        disabled={zipping || !state.items?.length}
+      >
+        <Ionicons name="download-outline" size={18} color="#fff" />
+        <Text style={styles.allBtnText}>
+          {zipping
+            ? "準備中..."
+            : `すべてダウンロード (${state.items?.length ?? 0})`}
+        </Text>
+      </Pressable>
       <FlatList
         data={state.items}
         keyExtractor={(m) => m.id}
@@ -192,4 +240,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   pwBtnText: { color: "#fff", fontWeight: "600" },
+  allBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    backgroundColor: "#208AEF",
+    margin: 12,
+    paddingVertical: 12,
+    borderRadius: 8,
+  },
+  allBtnText: { color: "#fff", fontWeight: "600" },
 });
