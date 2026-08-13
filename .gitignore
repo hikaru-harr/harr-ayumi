@@ -44,3 +44,6 @@ example
 
 # local env (secrets)
 .env
+
+# ローカルメモ（push しない）
+*.local.md
