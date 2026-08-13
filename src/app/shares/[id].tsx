@@ -86,6 +86,13 @@ export default function ShareDetail() {
     }
   };
 
+  // モーダルは開くたびに入力をリセット
+  const openModal = () => {
+    setPassword("");
+    setShowPassword(false);
+    setModalOpen(true);
+  };
+
   const shareUrl = share?.shareToken
     ? `${origin()}/s/${share.shareToken}`
     : null;
@@ -123,7 +130,7 @@ export default function ShareDetail() {
             )}
           </View>
           <View style={styles.btnRow}>
-            <Pressable onPress={() => setModalOpen(true)} style={styles.btnOutline}>
+            <Pressable onPress={openModal} style={styles.btnOutline}>
               <Text style={styles.btnOutlineText}>設定を変更</Text>
             </Pressable>
             <Pressable onPress={copyUrl} style={styles.btn}>
@@ -132,7 +139,7 @@ export default function ShareDetail() {
           </View>
         </>
       ) : (
-        <Pressable onPress={() => setModalOpen(true)} style={styles.btn}>
+        <Pressable onPress={openModal} style={styles.btn}>
           <Text style={styles.btnText}>共有リンクを発行</Text>
         </Pressable>
       )}

@@ -29,7 +29,7 @@ export default function RootLayout() {
   if (loading) return null; // セッション判定中はちらつき防止で何も出さない
 
   return (
-    <Stack>
+    <Stack screenOptions={{ headerTitleAlign: "center" }}>
       {/* ログイン済みのみアクセス可能 */}
       <Stack.Protected guard={!!session}>
         <Stack.Screen
@@ -68,6 +68,9 @@ export default function RootLayout() {
       <Stack.Protected guard={!session}>
         <Stack.Screen name="login" options={{ headerShown: false }} />
       </Stack.Protected>
+
+      {/* 公開共有ページ（ログイン有無に関わらずアクセス可） */}
+      <Stack.Screen name="s/[token]" options={{ title: "Ayumi" }} />
     </Stack>
   );
 }

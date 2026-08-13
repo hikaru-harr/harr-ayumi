@@ -127,3 +127,35 @@ export async function addMemoriesToShare(
     if (upErr) throw upErr;
   }
 }
+
+export type PublicShareItem = {
+  id: string;
+  type: "image" | "video";
+  originalName: string | null;
+  url: string;
+};
+
+export type PublicShareResult =
+  | { ok: true; name: string; items: PublicShareItem[] }
+  | { ok: false; error: string };
+
+// 公開ページから Edge Function を呼び、共有の中身を取得（ログイン不要）
+export async function fetchPublicShare(
+  token: string,
+  password?: string,
+): Promise<PublicShareResult> {
+  const base = process.env.EXPO_PUBLIC_SUPABASE_URL;
+  const anon = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? "";
+  const res = await fetch(`${base}/functions/v1/share`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      apikey: anon,
+      Authorization: `Bearer ${anon}`,
+    },
+    body: JSON.stringify({ token, password }),
+  });
+  const data = await res.json();
+  if (!res.ok) return { ok: false, error: data?.error ?? "error" };
+  return { ok: true, name: data.name, items: data.items };
+}
