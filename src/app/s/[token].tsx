@@ -69,6 +69,8 @@ export default function PublicShare() {
   const [pwError, setPwError] = useState(false);
   const [password, setPassword] = useState("");
   const [zipping, setZipping] = useState(false);
+  const [selecting, setSelecting] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
   const load = (pw?: string) => {
     setState({ loading: true });
@@ -100,6 +102,33 @@ export default function PublicShare() {
       console.warn("zip failed:", e?.message ?? e);
     }
     setZipping(false);
+  };
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const exitSelect = () => {
+    setSelecting(false);
+    setSelectedIds(new Set());
+  };
+
+  const handleDownloadSelected = async () => {
+    const picked = (state.items ?? []).filter((m) => selectedIds.has(m.id));
+    if (!picked.length) return;
+    setZipping(true);
+    try {
+      await downloadAll(picked, state.name ?? "share");
+    } catch (e: any) {
+      console.warn("zip failed:", e?.message ?? e);
+    }
+    setZipping(false);
+    exitSelect();
   };
 
   useEffect(() => {
@@ -157,18 +186,43 @@ export default function PublicShare() {
   return (
     <View style={styles.container}>
       <Stack.Screen options={{ title: state.name ?? "Ayumi" }} />
-      <Pressable
-        style={styles.allBtn}
-        onPress={handleDownloadAll}
-        disabled={zipping || !state.items?.length}
-      >
-        <Ionicons name="download-outline" size={18} color="#fff" />
-        <Text style={styles.allBtnText}>
-          {zipping
-            ? "準備中..."
-            : `すべてダウンロード (${state.items?.length ?? 0})`}
-        </Text>
-      </Pressable>
+      {selecting ? (
+        <View style={styles.bar}>
+          <Pressable onPress={exitSelect} hitSlop={8}>
+            <Text style={styles.barBtn}>キャンセル</Text>
+          </Pressable>
+          <Pressable
+            onPress={handleDownloadSelected}
+            disabled={zipping || selectedIds.size === 0}
+            hitSlop={8}
+          >
+            <Text
+              style={[
+                styles.barBtn,
+                (zipping || selectedIds.size === 0) && styles.barDisabled,
+              ]}
+            >
+              {zipping ? "準備中..." : `選択した ${selectedIds.size} 枚をDL`}
+            </Text>
+          </Pressable>
+        </View>
+      ) : (
+        <View style={styles.bar}>
+          <Pressable onPress={() => setSelecting(true)} hitSlop={8}>
+            <Text style={styles.barBtn}>選択</Text>
+          </Pressable>
+          <Pressable
+            style={styles.allBtn}
+            onPress={handleDownloadAll}
+            disabled={zipping || !state.items?.length}
+          >
+            <Ionicons name="download-outline" size={16} color="#fff" />
+            <Text style={styles.allBtnText}>
+              {zipping ? "準備中..." : `すべてDL (${state.items?.length ?? 0})`}
+            </Text>
+          </Pressable>
+        </View>
+      )}
       <FlatList
         data={state.items}
         keyExtractor={(m) => m.id}
@@ -177,20 +231,39 @@ export default function PublicShare() {
         contentContainerStyle={styles.grid}
         ListEmptyComponent={<Text style={styles.muted}>写真がありません</Text>}
         renderItem={({ item }) => (
-          <View style={[styles.cell, { width: cellSize, height: cellSize }]}>
+          <Pressable
+            style={[styles.cell, { width: cellSize, height: cellSize }]}
+            onPress={() => {
+              if (selecting) toggleSelect(item.id);
+            }}
+          >
             <Image
               source={{ uri: item.url }}
               style={styles.image}
               contentFit="cover"
             />
-            <Pressable
-              style={styles.dl}
-              onPress={() => download(item)}
-              hitSlop={8}
-            >
-              <Ionicons name="download-outline" size={16} color="#fff" />
-            </Pressable>
-          </View>
+            {selecting ? (
+              <View style={styles.checkOverlay} pointerEvents="none">
+                <Ionicons
+                  name={
+                    selectedIds.has(item.id)
+                      ? "checkmark-circle"
+                      : "ellipse-outline"
+                  }
+                  size={24}
+                  color="#fff"
+                />
+              </View>
+            ) : (
+              <Pressable
+                style={styles.dl}
+                onPress={() => download(item)}
+                hitSlop={8}
+              >
+                <Ionicons name="download-outline" size={16} color="#fff" />
+              </Pressable>
+            )}
+          </Pressable>
         )}
       />
     </View>
@@ -243,12 +316,21 @@ const styles = StyleSheet.create({
   allBtn: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
     gap: 6,
     backgroundColor: "#208AEF",
-    margin: 12,
-    paddingVertical: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
     borderRadius: 8,
   },
   allBtnText: { color: "#fff", fontWeight: "600" },
+  bar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  barBtn: { color: "#208AEF", fontSize: 15, fontWeight: "600" },
+  barDisabled: { color: "#aaa" },
+  checkOverlay: { position: "absolute", top: 4, right: 4 },
 });
