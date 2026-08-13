@@ -12,6 +12,7 @@ import { useState, useEffect } from "react";
 import { router } from "expo-router";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
+import { Ionicons } from "@expo/vector-icons";
 import {
   uploadMemory,
   listMemories,
@@ -286,14 +287,20 @@ export default function Index() {
                 />
                 {selecting && p.status === "done" && (
                   <View style={styles.checkOverlay} pointerEvents="none">
-                    <Text style={styles.check}>
-                      {selectedIds.has(p.id) ? "☑" : "☐"}
-                    </Text>
+                    <Ionicons
+                      name={
+                        selectedIds.has(p.id)
+                          ? "checkmark-circle"
+                          : "ellipse-outline"
+                      }
+                      size={24}
+                      color="#fff"
+                    />
                   </View>
                 )}
                 {p.status === "done" && p.type === "video" && (
                   <View style={styles.playBadge} pointerEvents="none">
-                    <Text style={styles.playIcon}>▶</Text>
+                    <Ionicons name="play" size={22} color="#fff" />
                   </View>
                 )}
                 {p.status === "uploading" && (
@@ -308,7 +315,8 @@ export default function Index() {
                       hitSlop={8}
                       style={styles.retryBtn}
                     >
-                      <Text style={styles.retryText}>↻ 再試行</Text>
+                      <Ionicons name="refresh" size={13} color="#fff" />
+                      <Text style={styles.retryText}>再試行</Text>
                     </Pressable>
                   </View>
                 )}
@@ -325,7 +333,7 @@ export default function Index() {
         accessibilityLabel="思い出を追加"
         hitSlop={8}
       >
-        <Text style={styles.fabIcon}>＋</Text>
+        <Ionicons name="add" size={32} color="#fff" />
       </Pressable>
 
       <Modal
@@ -405,6 +413,9 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(0,0,0,0.35)",
   },
   retryBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 4,
@@ -424,12 +435,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  playIcon: {
-    color: "#fff",
-    fontSize: 22,
-    textShadowColor: "rgba(0,0,0,0.6)",
-    textShadowRadius: 4,
-  },
   fab: {
     position: "absolute",
     right: 24,
@@ -446,12 +451,6 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     shadowOffset: { width: 0, height: 2 },
     elevation: 4,
-  },
-  fabIcon: {
-    color: "#fff",
-    fontSize: 28,
-    lineHeight: 30,
-    fontWeight: "600",
   },
   notice: {
     position: "absolute",
@@ -493,12 +492,6 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: 4,
     right: 4,
-  },
-  check: {
-    fontSize: 20,
-    color: "#fff",
-    textShadowColor: "rgba(0,0,0,0.7)",
-    textShadowRadius: 3,
   },
   modalBackdrop: {
     flex: 1,

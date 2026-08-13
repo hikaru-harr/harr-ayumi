@@ -4,7 +4,33 @@ export type Share = {
   id: string;
   name: string;
   createdAt: number; // epoch ms
+  shareToken: string | null;
+  expiresAt: number | null; // null = 無期限
+  hasPassword: boolean;
 };
+
+const SHARE_COLS =
+  "id, name, created_at, share_token, expires_at, password_hash";
+
+function toShare(s: any): Share {
+  return {
+    id: s.id,
+    name: s.name,
+    createdAt: new Date(s.created_at).getTime(),
+    shareToken: s.share_token,
+    expiresAt: s.expires_at ? new Date(s.expires_at).getTime() : null,
+    hasPassword: s.password_hash != null,
+  };
+}
+
+// パスワードの SHA-256（16進）
+async function hashPassword(pw: string): Promise<string> {
+  const buf = new TextEncoder().encode(pw);
+  const digest = await crypto.subtle.digest("SHA-256", buf);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
 
 // 共有の箱を作る
 export async function createShare(name: string): Promise<void> {
@@ -23,15 +49,60 @@ export async function createShare(name: string): Promise<void> {
 export async function listShares(): Promise<Share[]> {
   const { data, error } = await supabase
     .from("shares")
-    .select("id, name, created_at")
+    .select(SHARE_COLS)
     .order("created_at", { ascending: false });
   if (error) throw error;
+  return (data ?? []).map(toShare);
+}
 
-  return (data ?? []).map((s) => ({
-    id: s.id,
-    name: s.name,
-    createdAt: new Date(s.created_at).getTime(),
-  }));
+// 単一の共有を取得
+export async function getShare(shareId: string): Promise<Share | null> {
+  const { data, error } = await supabase
+    .from("shares")
+    .select(SHARE_COLS)
+    .eq("id", shareId)
+    .maybeSingle();
+  if (error) throw error;
+  return data ? toShare(data) : null;
+}
+
+// 共有リンクを発行/更新（トークンは初回だけ生成、期限は毎回設定）
+export async function publishShare(
+  shareId: string,
+  expiresAt: number | null,
+  password: string | null,
+): Promise<Share> {
+  const current = await getShare(shareId);
+  if (!current) throw new Error("共有が見つかりません");
+  const token = current.shareToken ?? crypto.randomUUID().replace(/-/g, "");
+  const passwordHash = password ? await hashPassword(password) : null;
+  const { error } = await supabase
+    .from("shares")
+    .update({
+      share_token: token,
+      expires_at: expiresAt ? new Date(expiresAt).toISOString() : null,
+      password_hash: passwordHash,
+    })
+    .eq("id", shareId);
+  if (error) throw error;
+  return {
+    ...current,
+    shareToken: token,
+    expiresAt,
+    hasPassword: passwordHash != null,
+  };
+}
+
+// 共有リンクを解除（トークン/期限/パスワードをクリア＝リンク無効化）
+export async function unpublishShare(shareId: string): Promise<Share> {
+  const current = await getShare(shareId);
+  if (!current) throw new Error("共有が見つかりません");
+  const { error } = await supabase
+    .from("shares")
+    .update({ share_token: null, expires_at: null, password_hash: null })
+    .eq("id", shareId);
+  if (error) throw error;
+  return { ...current, shareToken: null, expiresAt: null, hasPassword: false };
 }
 
 // 選んだ写真を共有(箱)に追加する（各 memory の share_ids に shareId を足す）
