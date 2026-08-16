@@ -61,7 +61,7 @@ async function tagOne(admin: any, mem: PendingMem): Promise<string[]> {
   const model = Deno.env.get("AI_MODEL") ?? "google/gemini-2.0-flash-001";
 
   // AI呼び出しがハングしても関数全体を巻き込まないよう単発でタイムアウトさせる
-  const timeoutMs = Number(Deno.env.get("AI_TIMEOUT_MS") ?? "20000");
+  const timeoutMs = Number(Deno.env.get("AI_TIMEOUT_MS") ?? "120000");
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   let res: Response;

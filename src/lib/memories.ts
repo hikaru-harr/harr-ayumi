@@ -57,22 +57,22 @@ export async function uploadMemory(input: UploadInput): Promise<string> {
   return ins.data.id as string;
 }
 
-// 未処理(tags空)のタグ付けをサーバーのバッチ関数に依頼する。
-// 1回の呼び出しは最大N件なので、remaining が無くなるまで繰り返す（裏で順次処理）。
-// タグ付けの失敗はアップロード成功を覆さない（握りつぶしてログのみ）。
-export async function runTagging(): Promise<void> {
-  // 1回のバッチ(TAG_BATCH_LIMIT)は小さめなので、remaining が尽きるまで多めに繰り返す。
-  // 通常は数回で remaining:false になり早期終了する（下限は暴走防止の安全上限）。
-  for (let i = 0; i < 50; i++) {
-    const { data, error } = await supabase.functions.invoke("tag", {
-      body: {},
-    });
-    if (error) {
-      console.warn("runTagging failed:", error.message ?? error);
-      return;
-    }
-    if (!data?.remaining) return; // 未処理が尽きたら終了
-  }
+// アップロードごとに、その memory を単一モードでタグ付けする順次キュー。
+// UI はブロックせず裏で1件ずつ処理する（遅いAIに同時多発で投げない＝確実）。
+// タグ付けの失敗はアップロード成功を覆さない（握りつぶしてログのみ・連鎖は止めない）。
+let tagQueue: Promise<void> = Promise.resolve();
+
+export function enqueueTagging(memoryId: string): void {
+  tagQueue = tagQueue
+    .then(async () => {
+      const { error } = await supabase.functions.invoke("tag", {
+        body: { memoryId },
+      });
+      if (error) {
+        console.warn("tagging failed:", memoryId, error.message ?? error);
+      }
+    })
+    .catch(() => {}); // 直前の失敗で連鎖を止めない
 }
 
 // 指定 memory の現在のタグを取得（詳細画面で表示・編集の元にする）

@@ -61,7 +61,7 @@ npx supabase functions deploy tag  # 単一関数を本番へデプロイ（shar
 - **メディア実体はまだ R2 ではなく、private な Supabase Storage バケット `memories`**。README の「初期はStorageのみで始め、伸びたらR2へ移す」段階にいる。**未導入は R2 のみ**（Edge Function・署名付きURLは導入済み。後述の「Edge Functions」参照）。
 - **`src/lib/memories.ts` の `uploadMemory()` が実アップロードの本命であり、将来 R2 へ差し替える単一地点**。ここは Storage へ直接 `upload` → `memories` テーブルへ `insert`（失敗時はアップロード済みファイルを掃除）する。
 - **タイムライン画面（`src/app/index.tsx`）は `uploadMemory()`・`listMemories()` に実接続済み**（実アップロード・実データ表示は動く）。残る `setTimeout` は通知の自動消去用でアップロードとは無関係。
-- **AIタグ付け（`functions/tag`）はフロント接続済み**。`uploadMemory()` 自体は `tags: []` で insert し、`src/app/index.tsx` が全アップロード完了後に `runTagging()` を裏でキック（`Promise.allSettled(...).then(() => runTagging())`、結果は待たない）。`runTagging()` は `tag` をバッチモードで `remaining` が尽きるまで（安全上限50回。1回の処理数は Edge Function 側 `TAG_BATCH_LIMIT`、既定2）繰り返し呼ぶ。生成後のタグは**写真詳細画面（`src/app/photo.tsx`）の右下ボタン**から確認・編集・削除・追加できる（`getMemoryTags()` で取得、`updateMemoryTags()` で保存＝trim・空・重複を除去）。**署名付きURLは1時間で失効**するため、詳細画面は params の URL を信じず `getMemoryMedia(id)` で fresh な署名URLを取り直す（リロード/ディープリンク対策。動画は `player.replaceAsync` で差し替え）。アップロード直後の写真も `uploadMemory()` が返す本物IDへ差し替え済み（`index.tsx`）なので詳細のタグ取得は効く。ただしタグ付け自体は非同期なので、付与が終わるまでは詳細のタグが空のこともある。
+- **AIタグ付け（`functions/tag`）はフロント接続済み**。`uploadMemory()` 自体は `tags: []` で insert し、`src/app/index.tsx` の `runUpload()` が**アップロード成功ごと**に、得られた本物IDを `enqueueTagging(id)`（`src/lib/memories.ts`）へ渡す。`enqueueTagging` は**クライアント側の順次キュー**（`Promise` チェーン）で、`tag` を**単一モード（`memoryId` 指定）で1件ずつ**呼ぶ（UI はブロックせず裏で処理、遅いAIに同時多発で投げない、1件失敗でも連鎖は止めない）。動画は対象外。生成後のタグは**写真詳細画面（`src/app/photo.tsx`）の右下ボタン**から確認・編集・削除・追加できる（`getMemoryTags()` で取得、`updateMemoryTags()` で保存＝trim・空・重複を除去）。**署名付きURLは1時間で失効**するため、詳細画面は params の URL を信じず `getMemoryMedia(id)` で fresh な署名URLを取り直す（リロード/ディープリンク対策。動画は `player.replaceAsync` で差し替え）。アップロード直後の写真も `uploadMemory()` が返す本物IDへ差し替え済み（`index.tsx`）なので詳細のタグ取得は効く。ただしタグ付け自体は非同期なので、付与が終わるまでは詳細のタグが空のこともある。
 
 ### 認証とルーティング
 - `src/app/_layout.tsx` が `supabase.auth` のセッションを購読し、`<Stack.Protected guard={!!session}>` でルートを出し分ける（expo-router の宣言的ガード）。ログイン済み → `index`/`photo`、未ログイン → `login`。**画面の保護はこのガードで行い、各画面内で個別にリダイレクトしない**。
@@ -82,7 +82,7 @@ npx supabase functions deploy tag  # 単一関数を本番へデプロイ（shar
 サーバーでしか使えない権限（`service_role` によるRLSバイパス、AI APIキー）を隔離する場所。クライアントには絶対に置かない秘密をここで扱う。
 
 - **`share`** … 公開ダウンロードページ用。`token` を受け、期限・パスワード（SHA-256）を検証し、その共有に入った写真だけを署名付きURLで返す。`verify_jwt=false`（匿名アクセス可）。
-- **`tag`** … AIタグ付け。画像をStorageからDL → **OpenAI互換 Vision API**（`/chat/completions`）に渡して日本語タグを最大5個生成 → `memories.tags` を更新。`verify_jwt=false`。**2モード**: `memoryId` ありは**単一指定**（動画は対象外で `[]`）、`memoryId` なしは**バッチ**（未処理=tags空&image を最大N件処理し、拾いきれなければ `remaining:true` を返す）。フロントの `runTagging()` は後者を使う。
+- **`tag`** … AIタグ付け。画像をStorageからDL → **OpenAI互換 Vision API**（`/chat/completions`）に渡して日本語タグを最大5個生成 → `memories.tags` を更新。`verify_jwt=false`。**2モード**: `memoryId` ありは**単一指定**（動画は対象外で `[]`）、`memoryId` なしは**バッチ**（未処理=tags空&image を最大N件処理し、拾いきれなければ `remaining:true` を返す）。**フロントは前者（単一指定）を `enqueueTagging` の順次キューで使う**（バッチは現状フロント未使用・backfill 用途に残置）。AI 呼び出しは `AbortController` でタイムアウト（`AI_TIMEOUT_MS`、既定120秒。ローカルの遅いモデルでも abort しない値）。
   - **プロバイダにロックインしない設計**: エンドポイント・モデル・キーを `AI_BASE_URL` / `AI_MODEL` / `AI_API_KEY` の3環境変数で差し替える。クラウド（OpenRouter等）とローカル（Ollama）を env だけで切り替えられる。
   - **ローカル開発**: Ollama を立て、`supabase/functions/.env` を `AI_BASE_URL=http://host.docker.internal:11434/v1` に向ける（`host.docker.internal` は Docker 内の Edge Function からホストの Ollama へ到達するための名前）。`.env` に切替コメント例あり。最終的にはクラウドプロバイダを使う想定。
 

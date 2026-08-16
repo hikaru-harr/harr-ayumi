@@ -17,7 +17,7 @@ import {
   listMemories,
   hashOfUri,
   existingHashes,
-  runTagging,
+  enqueueTagging,
   deleteMemories,
 } from "@/lib/memories";
 import { listShares, addMemoriesToShare, type Share } from "@/lib/shares";
@@ -81,13 +81,15 @@ export default function Index() {
       originalName: photo.originalName,
       takenAt: photo.takenAt,
     })
-      .then((realId) =>
+      .then((realId) => {
         setPhotos((prev) =>
           prev.map((p) =>
             p.id === photo.id ? { ...p, id: realId, status: "done" } : p,
           ),
-        ),
-      )
+        );
+        // 本物IDが分かったので、この画像のタグ付けをキューへ（動画は対象外）
+        if (photo.type === "image") enqueueTagging(realId);
+      })
       .catch((e) => {
         console.warn("upload failed:", e?.message ?? e);
         setStatus(photo.id, "failed");
@@ -130,13 +132,11 @@ export default function Index() {
         status: "uploading",
       });
     }
-    // 楽観的更新: 選んだ瞬間に先頭へ即追加し、裏でアップロード
+    // 楽観的更新: 選んだ瞬間に先頭へ即追加し、裏でアップロード。
+    // 各アップロード成功時に自分のタグ付けをキューへ入れる（runUpload 内）。
     if (picked.length > 0) {
       setPhotos((prev) => [...picked, ...prev]);
-      // 全アップロード完了後、未処理のタグ付けを裏でキック（結果は待たない）
-      Promise.allSettled(picked.map((p) => runUpload(p))).then(() => {
-        runTagging();
-      });
+      picked.forEach((p) => runUpload(p));
     }
     if (skipped > 0) {
       setNotice(`${skipped}件は登録済みのためスキップしました`);
