@@ -18,66 +18,17 @@ import {
   listMemories,
   hashOfUri,
   existingHashes,
+  runTagging,
 } from "@/lib/memories";
 import { listShares, addMemoriesToShare, type Share } from "@/lib/shares";
+import {
+  COLUMNS,
+  buildSections,
+  parseExifDate,
+  type Photo,
+} from "@/lib/timeline";
 
 const GAP = 2; // セル間・外周の余白
-const COLUMNS = 3;
-
-type Photo = {
-  id: string;
-  uri: string;
-  type: "image" | "video";
-  originalName: string | null;
-  takenAt: number; // 撮影日(EXIF)。取得できなければ追加日にフォールバック
-  status: "uploading" | "done" | "failed";
-};
-
-type Section = { title: string; data: Photo[][] };
-
-// EXIF の "YYYY:MM:DD HH:MM:SS" を epoch(ms) に変換。失敗時は null
-function parseExifDate(s?: string | null): number | null {
-  if (!s) return null;
-  const n = s.match(/^(\d{4}):(\d{2}):(\d{2})\s(\d{2}):(\d{2}):(\d{2})/);
-  if (!n) return null;
-  const [, y, mo, d, h, mi, se] = n.map(Number);
-  const t = new Date(y, mo - 1, d, h, mi, se).getTime();
-  return Number.isNaN(t) ? null : t;
-}
-
-function monthTitle(t: number): string {
-  const d = new Date(t);
-  return `${d.getFullYear()}年${d.getMonth() + 1}月`;
-}
-
-function chunk<T>(arr: T[], size: number): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
-  return out;
-}
-
-// 再試行(失敗) → 進行中 → 完了 の順。同じ状態内は新しい順
-function statusRank(s: Photo["status"]): number {
-  return s === "failed" ? 0 : s === "uploading" ? 1 : 2;
-}
-
-// 写真を月ごとにまとめ、各月を横COLUMNS枚ずつの行に分割
-function buildSections(photos: Photo[]): Section[] {
-  const sorted = [...photos].sort(
-    (a, b) => statusRank(a.status) - statusRank(b.status) || b.takenAt - a.takenAt,
-  );
-  const groups: Record<string, Photo[]> = {};
-  const order: string[] = [];
-  for (const p of sorted) {
-    const key = monthTitle(p.takenAt);
-    if (!groups[key]) {
-      groups[key] = [];
-      order.push(key);
-    }
-    groups[key].push(p);
-  }
-  return order.map((title) => ({ title, data: chunk(groups[title], COLUMNS) }));
-}
 
 export default function Index() {
   const { width } = useWindowDimensions();
@@ -169,7 +120,10 @@ export default function Index() {
     // 楽観的更新: 選んだ瞬間に先頭へ即追加し、裏でアップロード
     if (picked.length > 0) {
       setPhotos((prev) => [...picked, ...prev]);
-      picked.forEach((p) => runUpload(p));
+      // 全アップロード完了後、未処理のタグ付けを裏でキック（結果は待たない）
+      Promise.allSettled(picked.map((p) => runUpload(p))).then(() => {
+        runTagging();
+      });
     }
     if (skipped > 0) {
       setNotice(`${skipped}件は登録済みのためスキップしました`);

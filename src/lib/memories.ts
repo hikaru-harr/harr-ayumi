@@ -1,11 +1,7 @@
 import { supabase } from "@/lib/supabase";
+import { guessExt, type UploadInput } from "@/lib/media";
 
-export type UploadInput = {
-  uri: string;
-  type: "image" | "video";
-  originalName: string | null;
-  takenAt: number; // epoch ms
-};
+export type { UploadInput };
 
 // ArrayBuffer から SHA-256 の16進文字列を作る（まずWeb向け: crypto.subtle）
 // TODO: 実機(Hermes)対応は expo-crypto に差し替える
@@ -14,13 +10,6 @@ async function sha256Hex(buf: ArrayBuffer): Promise<string> {
   return Array.from(new Uint8Array(digest))
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
-}
-
-// 拡張子は元ファイル名から、無ければ種別から推定
-function guessExt(input: UploadInput): string {
-  const m = input.originalName?.match(/\.([a-zA-Z0-9]+)$/);
-  if (m) return m[1].toLowerCase();
-  return input.type === "video" ? "mp4" : "jpg";
 }
 
 // メディアを Storage に保存し memories に記録する（将来R2へ差し替える地点）
@@ -59,6 +48,23 @@ export async function uploadMemory(input: UploadInput): Promise<void> {
     // insert に失敗したらアップロード済みファイルを掃除
     await supabase.storage.from("memories").remove([storageKey]);
     throw ins.error;
+  }
+}
+
+// 未処理(tags空)のタグ付けをサーバーのバッチ関数に依頼する。
+// 1回の呼び出しは最大N件なので、remaining が無くなるまで繰り返す（裏で順次処理）。
+// タグ付けの失敗はアップロード成功を覆さない（握りつぶしてログのみ）。
+export async function runTagging(): Promise<void> {
+  for (let i = 0; i < 20; i++) {
+    // 安全上限20回（=最大100件/キック）
+    const { data, error } = await supabase.functions.invoke("tag", {
+      body: {},
+    });
+    if (error) {
+      console.warn("runTagging failed:", error.message ?? error);
+      return;
+    }
+    if (!data?.remaining) return; // 未処理が尽きたら終了
   }
 }
 
