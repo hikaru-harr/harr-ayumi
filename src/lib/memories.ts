@@ -177,6 +177,7 @@ export type MemoryItem = {
   type: "image" | "video";
   originalName: string | null;
   takenAt: number; // epoch ms
+  tags: string[]; // 検索・表示用
 };
 
 // memories 行に署名付きURLを付けて MemoryItem[] にする（listMemories/listFavorites 共通）
@@ -188,6 +189,7 @@ async function toItems(
         storage_key: string;
         original_name: string | null;
         taken_at: string;
+        tags: string[] | null;
       }[]
     | null,
 ): Promise<MemoryItem[]> {
@@ -206,6 +208,7 @@ async function toItems(
     type: m.type === "video" ? "video" : "image",
     originalName: m.original_name,
     takenAt: new Date(m.taken_at).getTime(),
+    tags: m.tags ?? [],
   }));
 }
 
@@ -213,7 +216,7 @@ async function toItems(
 export async function listMemories(): Promise<MemoryItem[]> {
   const { data, error } = await supabase
     .from("memories")
-    .select("id, type, storage_key, original_name, taken_at")
+    .select("id, type, storage_key, original_name, taken_at, tags")
     .order("taken_at", { ascending: false });
   if (error) throw error;
   return toItems(data);
@@ -223,7 +226,7 @@ export async function listMemories(): Promise<MemoryItem[]> {
 export async function listFavorites(): Promise<MemoryItem[]> {
   const { data, error } = await supabase
     .from("memories")
-    .select("id, type, storage_key, original_name, taken_at")
+    .select("id, type, storage_key, original_name, taken_at, tags")
     .eq("is_favorite", true)
     .order("taken_at", { ascending: false });
   if (error) throw error;
@@ -252,27 +255,9 @@ export async function listShareMemories(
 ): Promise<MemoryItem[]> {
   const { data, error } = await supabase
     .from("memories")
-    .select("id, type, storage_key, original_name, taken_at")
+    .select("id, type, storage_key, original_name, taken_at, tags")
     .contains("share_ids", [shareId])
     .order("taken_at", { ascending: false });
   if (error) throw error;
-  if (!data || data.length === 0) return [];
-
-  const keys = data.map((m) => m.storage_key);
-  const signed = await supabase.storage
-    .from("memories")
-    .createSignedUrls(keys, 3600);
-  if (signed.error) throw signed.error;
-
-  const urlByKey = new Map(
-    (signed.data ?? []).map((s) => [s.path, s.signedUrl]),
-  );
-
-  return data.map((m) => ({
-    id: m.id,
-    uri: urlByKey.get(m.storage_key) ?? "",
-    type: m.type === "video" ? "video" : "image",
-    originalName: m.original_name,
-    takenAt: new Date(m.taken_at).getTime(),
-  }));
+  return toItems(data);
 }

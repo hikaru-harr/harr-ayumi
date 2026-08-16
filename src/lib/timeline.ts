@@ -10,9 +10,24 @@ export type Photo = {
   originalName: string | null;
   takenAt: number; // 撮影日(EXIF)。取得できなければ追加日にフォールバック
   status: "uploading" | "done" | "failed";
+  tags: string[]; // 検索用（AIタグ等）
 };
 
 export type Section = { title: string; data: Photo[][] };
+
+// 検索クエリに一致するか（タグ or ファイル名の部分一致・大文字小文字無視）。空クエリは常に一致。
+export function matchesQuery(photo: Photo, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  if (photo.originalName?.toLowerCase().includes(q)) return true;
+  return photo.tags.some((t) => t.toLowerCase().includes(q));
+}
+
+// クエリで写真を絞り込む（空クエリはそのまま返す）
+export function filterPhotos(photos: Photo[], query: string): Photo[] {
+  if (!query.trim()) return photos;
+  return photos.filter((p) => matchesQuery(p, query));
+}
 
 // EXIF の "YYYY:MM:DD HH:MM:SS" を epoch(ms) に変換。失敗時は null
 export function parseExifDate(s?: string | null): number | null {

@@ -34,6 +34,7 @@ export default function Favorites() {
               originalName: m.originalName,
               takenAt: m.takenAt,
               status: "done" as const,
+              tags: m.tags,
             })),
           );
         })

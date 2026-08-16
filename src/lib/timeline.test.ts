@@ -5,6 +5,8 @@ import {
   chunk,
   statusRank,
   buildSections,
+  matchesQuery,
+  filterPhotos,
   COLUMNS,
   type Photo,
 } from "@/lib/timeline";
@@ -17,6 +19,7 @@ function photo(over: Partial<Photo> & Pick<Photo, "id">): Photo {
     originalName: null,
     takenAt: 0,
     status: "done",
+    tags: [],
     ...over,
   };
 }
@@ -126,5 +129,58 @@ describe("buildSections", () => {
 
   it("空配列は空セクション", () => {
     expect(buildSections([])).toEqual([]);
+  });
+});
+
+describe("matchesQuery", () => {
+  const p = photo({ id: "a", tags: ["旅行", "海"], originalName: "Trip.JPG" });
+
+  it("空クエリは常に一致", () => {
+    expect(matchesQuery(p, "")).toBe(true);
+    expect(matchesQuery(p, "   ")).toBe(true);
+  });
+
+  it("タグの部分一致（大文字小文字無視）", () => {
+    expect(matchesQuery(p, "旅")).toBe(true);
+    expect(matchesQuery(p, "海")).toBe(true);
+  });
+
+  it("ファイル名の部分一致（大文字小文字無視）", () => {
+    expect(matchesQuery(p, "trip")).toBe(true);
+    expect(matchesQuery(p, "TRIP")).toBe(true);
+  });
+
+  it("前後空白は無視して一致", () => {
+    expect(matchesQuery(p, "  海 ")).toBe(true);
+  });
+
+  it("一致しないクエリは false", () => {
+    expect(matchesQuery(p, "山")).toBe(false);
+  });
+
+  it("originalName が null でもタグで一致する/しない", () => {
+    const q = photo({ id: "b", tags: ["家族"], originalName: null });
+    expect(matchesQuery(q, "家族")).toBe(true);
+    expect(matchesQuery(q, "友人")).toBe(false);
+  });
+});
+
+describe("filterPhotos", () => {
+  const list = [
+    photo({ id: "1", tags: ["旅行"] }),
+    photo({ id: "2", tags: ["料理"] }),
+    photo({ id: "3", tags: ["旅行", "海"] }),
+  ];
+
+  it("空クエリは同じ配列（参照そのまま）を返す", () => {
+    expect(filterPhotos(list, "")).toBe(list);
+  });
+
+  it("クエリで絞り込む", () => {
+    expect(filterPhotos(list, "旅行").map((p) => p.id)).toEqual(["1", "3"]);
+  });
+
+  it("一致なしは空配列", () => {
+    expect(filterPhotos(list, "存在しない")).toEqual([]);
   });
 });
