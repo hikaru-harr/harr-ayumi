@@ -19,12 +19,13 @@ export default function PhotoScreen() {
   }>();
   const isVideo = type === "video";
 
-  // 表示に使うURL。初期は params の uri（通常遷移では即描画できる）だが、
-  // リロード/失効に備えて id から fresh な署名URLを取り直して上書きする。
-  const [mediaUri, setMediaUri] = useState<string>(uri ?? "");
+  // 表示に使うURL。id があれば params の uri は使わず（リロード時に失効/壊れた
+  // URLを読みにいって FILE_NOT_FOUND になるため）、id から取り直した fresh URL のみ使う。
+  // id が無いフォールバック時だけ params の uri を初期値にする。
+  const [mediaUri, setMediaUri] = useState<string>(id ? "" : (uri ?? ""));
 
-  // Hooks は常に呼ぶ。動画でないときは source を null にして再生しない
-  const player = useVideoPlayer(isVideo ? (uri ?? null) : null, (p) => {
+  // Hooks は常に呼ぶ。id があるときは fresh URL を replaceAsync で入れるので初期は null。
+  const player = useVideoPlayer(isVideo && !id ? (uri ?? null) : null, (p) => {
     p.loop = true;
     p.play();
   });
@@ -37,7 +38,13 @@ export default function PhotoScreen() {
       .then((m) => {
         if (!active || !m) return;
         setMediaUri(m.uri);
-        if (isVideo) player.replaceAsync(m.uri).catch(() => {});
+        // 動画は source 差し替え後に再生開始（setup の play は空ソースに対して走るため）
+        if (isVideo) {
+          player
+            .replaceAsync(m.uri)
+            .then(() => player.play())
+            .catch(() => {});
+        }
       })
       .catch((e) => console.warn("getMemoryMedia failed:", e?.message ?? e));
     return () => {
@@ -99,13 +106,13 @@ export default function PhotoScreen() {
           contentFit="contain"
           nativeControls
         />
-      ) : (
+      ) : mediaUri ? (
         <Image
           source={{ uri: mediaUri }}
           style={styles.media}
           contentFit="contain"
         />
-      )}
+      ) : null}
 
       {/* 右下の操作ボタン列（今後お気に入り等をここに縦積みする） */}
       <View style={styles.actions} pointerEvents="box-none">
