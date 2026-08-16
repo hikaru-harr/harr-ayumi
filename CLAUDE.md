@@ -46,7 +46,7 @@ npx supabase functions serve       # Edge Function をローカル起動（supab
 npx supabase functions deploy tag  # 単一関数を本番へデプロイ（share も同様）
 ```
 
-- **テストは Vitest**（`vitest.config.mts`、node 環境、`src/**/*.test.ts` を対象、`@`→`src` エイリアス）。**純粋関数のみを対象**にする方針: 画面やクライアントに埋まったロジックを Supabase 非依存の単一モジュール（`src/lib/timeline.ts`・`src/lib/media.ts`）へ切り出してテストする。Supabase 依存の関数（`uploadMemory`/`listMemories` 等）はモックが要るため現状は対象外。テストはソースと同階層に `*.test.ts` で置く。
+- **テストは Vitest**（`vitest.config.mts`、node 環境、`src/**/*.test.ts` を対象、`@`→`src` エイリアス）。**純粋関数のみを対象**にする方針: 画面やクライアントに埋まったロジックを Supabase 非依存の単一モジュール（`src/lib/timeline.ts`・`src/lib/media.ts`・`src/lib/share-mappers.ts`）へ切り出してテストする（`share-mappers.ts` は共有の DB 行→`Share` 型の変換）。Supabase 依存の関数（`uploadMemory`/`listMemories` 等）はモックが要るため現状は対象外。テストはソースと同階層に `*.test.ts` で置く。
 
 ## アーキテクチャ
 
