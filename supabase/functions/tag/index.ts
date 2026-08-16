@@ -151,12 +151,15 @@ Deno.serve(async (req) => {
       if (memErr) return json({ error: "query_error", detail: memErr.message }, 500);
       if (!mem) return json({ error: "not_found" }, 404);
       if (mem.type !== "image") return json({ tags: [] }); // 動画は対象外
-      try {
-        const tags = await tagOne(admin, mem);
-        return json({ tags });
-      } catch (e) {
-        return json({ error: "tag_failed", detail: String(e) }, 502);
-      }
+      // AI処理は時間がかかる(ローカルの遅いモデルで数十秒)。リクエストを長時間
+      // 保持するとローカル Edge Runtime にワーカーを打ち切られる(546)ため、
+      // レスポンスは即返し、実処理はバックグラウンドタスクで行う。
+      const work = tagOne(admin, mem).catch((e) =>
+        console.error("tag bg failed:", memoryId, String(e)),
+      );
+      // @ts-ignore Supabase Edge Runtime のグローバル（レスポンス後も処理を継続）
+      if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(work);
+      return json({ queued: true }, 202);
     }
 
     // --- バッチモード（memoryId なし）: 未処理(tags空 & image)を最大N件 ---
