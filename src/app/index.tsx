@@ -10,7 +10,6 @@ import {
 } from "react-native";
 import { useState, useEffect } from "react";
 import { router } from "expo-router";
-import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -28,6 +27,7 @@ import {
   parseExifDate,
   type Photo,
 } from "@/lib/timeline";
+import { PhotoCell } from "@/components/PhotoCell";
 
 const GAP = 2; // セル間・外周の余白
 
@@ -262,8 +262,12 @@ export default function Index() {
         renderItem={({ item: row }) => (
           <View style={styles.rowContainer}>
             {row.map((p) => (
-              <Pressable
+              <PhotoCell
                 key={p.id}
+                photo={p}
+                size={cellSize}
+                selecting={selecting}
+                selected={selectedIds.has(p.id)}
                 onPress={() => {
                   if (p.status !== "done") return;
                   if (selecting) {
@@ -278,57 +282,8 @@ export default function Index() {
                 onLongPress={() => {
                   if (p.status === "done" && !selecting) enterSelectWith(p.id);
                 }}
-                delayLongPress={250}
-                style={[styles.cell, { width: cellSize, height: cellSize }]}
-              >
-                <Image
-                  source={{ uri: p.uri }}
-                  style={styles.image}
-                  contentFit="cover"
-                />
-                {selecting && p.status === "done" && (
-                  <>
-                    {selectedIds.has(p.id) && (
-                      <View style={styles.selectedTint} pointerEvents="none" />
-                    )}
-                    <View
-                      style={[
-                        styles.checkBadge,
-                        selectedIds.has(p.id)
-                          ? styles.checkBadgeOn
-                          : styles.checkBadgeOff,
-                      ]}
-                      pointerEvents="none"
-                    >
-                      {selectedIds.has(p.id) && (
-                        <Ionicons name="checkmark" size={15} color="#fff" />
-                      )}
-                    </View>
-                  </>
-                )}
-                {p.status === "done" && p.type === "video" && (
-                  <View style={styles.playBadge} pointerEvents="none">
-                    <Ionicons name="play" size={22} color="#fff" />
-                  </View>
-                )}
-                {p.status === "uploading" && (
-                  <View style={styles.overlay}>
-                    <ActivityIndicator color="#fff" />
-                  </View>
-                )}
-                {p.status === "failed" && (
-                  <View style={styles.overlay}>
-                    <Pressable
-                      onPress={() => retryUpload(p.id)}
-                      hitSlop={8}
-                      style={styles.retryBtn}
-                    >
-                      <Ionicons name="refresh" size={13} color="#fff" />
-                      <Text style={styles.retryText}>再試行</Text>
-                    </Pressable>
-                  </View>
-                )}
-              </Pressable>
+                onRetry={() => retryUpload(p.id)}
+              />
             ))}
           </View>
         )}
@@ -535,47 +490,6 @@ const styles = StyleSheet.create({
     marginTop: 48,
     color: "#888",
   },
-  cell: {
-    borderRadius: 4,
-    backgroundColor: "#eee",
-    overflow: "hidden",
-  },
-  image: {
-    flex: 1,
-  },
-  overlay: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(0,0,0,0.35)",
-  },
-  retryBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 4,
-    backgroundColor: "rgba(0,0,0,0.6)",
-  },
-  retryText: {
-    color: "#fff",
-    fontSize: 11,
-    fontWeight: "600",
-  },
-  playBadge: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   fab: {
     position: "absolute",
     right: 24,
@@ -668,40 +582,6 @@ const styles = StyleSheet.create({
     color: "#208AEF",
     fontSize: 15,
     fontWeight: "600",
-  },
-  // 選択セルに重ねる青み（選択が一目で分かる）
-  selectedTint: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: "rgba(32,138,239,0.28)",
-  },
-  // 右上のチェックバッジ。白リング＋下地でどんな写真でも視認できる
-  checkBadge: {
-    position: "absolute",
-    top: 6,
-    right: 6,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 1.5,
-    borderColor: "#fff",
-    alignItems: "center",
-    justifyContent: "center",
-    // 白リングを暗い写真からも分けるための影
-    shadowColor: "#000",
-    shadowOpacity: 0.3,
-    shadowRadius: 2,
-    shadowOffset: { width: 0, height: 1 },
-    elevation: 3,
-  },
-  checkBadgeOn: {
-    backgroundColor: "#208AEF",
-  },
-  checkBadgeOff: {
-    backgroundColor: "rgba(0,0,0,0.35)",
   },
   modalBackdrop: {
     flex: 1,
