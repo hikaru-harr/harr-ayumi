@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { useState, useCallback } from "react";
 import { router, useFocusEffect } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { listMemories } from "@/lib/memories";
 import {
@@ -24,6 +25,7 @@ const GAP = 2;
 // 検索タブ。全 memories を読み、タグ＋ファイル名の部分一致で絞り込んでグリッド表示。
 export default function Search() {
   const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const cellSize = (width - GAP * (COLUMNS + 1)) / COLUMNS;
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [query, setQuery] = useState("");
@@ -58,7 +60,7 @@ export default function Search() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.searchBar}>
+      <View style={[styles.searchBar, { marginTop: insets.top + 8 }]}>
         <Ionicons name="search" size={18} color="#888" />
         <TextInput
           value={query}
@@ -83,11 +85,18 @@ export default function Search() {
         stickySectionHeadersEnabled
         keyboardShouldPersistTaps="handled"
         ListEmptyComponent={
-          <Text style={styles.empty}>
-            {query.trim()
-              ? "一致する写真がありません"
-              : "タグやファイル名で検索できます"}
-          </Text>
+          <View style={styles.emptyBox}>
+            <Ionicons
+              name={query.trim() ? "sad-outline" : "search-outline"}
+              size={40}
+              color="#ccc"
+            />
+            <Text style={styles.empty}>
+              {query.trim()
+                ? "一致する写真がありません"
+                : "タグやファイル名で検索"}
+            </Text>
+          </View>
         }
         renderSectionHeader={({ section }) => (
           <View style={styles.sectionHeader} pointerEvents="none">
@@ -166,9 +175,14 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     overflow: "hidden",
   },
+  emptyBox: {
+    alignItems: "center",
+    marginTop: 80,
+    gap: 10,
+  },
   empty: {
     textAlign: "center",
-    marginTop: 48,
-    color: "#888",
+    color: "#999",
+    fontSize: 14,
   },
 });

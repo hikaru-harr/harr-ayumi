@@ -41,6 +41,7 @@ export default function TabsLayout() {
         name="search"
         options={{
           title: "検索",
+          headerShown: false, // 検索バー自体を最上部に置くのでヘッダーは出さない
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="search-outline" size={size} color={color} />
           ),
