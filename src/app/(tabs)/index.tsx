@@ -3,7 +3,6 @@ import {
   StyleSheet,
   Pressable,
   Text,
-  TextInput,
   SectionList,
   ActivityIndicator,
   Modal,
@@ -27,7 +26,6 @@ import {
   COLUMNS,
   buildSections,
   parseExifDate,
-  filterPhotos,
   type Photo,
 } from "@/lib/timeline";
 import { PhotoCell } from "@/components/PhotoCell";
@@ -64,9 +62,7 @@ export default function Index() {
     skipped: number;
   } | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [query, setQuery] = useState("");
-  // タグ・ファイル名での絞り込み（空クエリは全件）
-  const sections = buildSections(filterPhotos(photos, query));
+  const sections = buildSections(photos);
 
   // 起動時に保存済みの memories を読み込んで表示（リロードしても残る）
   useEffect(() => {
@@ -282,32 +278,8 @@ export default function Index() {
           selecting && styles.gridSelecting,
         ]}
         stickySectionHeadersEnabled
-        keyboardShouldPersistTaps="handled"
-        ListHeaderComponent={
-          <View style={styles.searchBar}>
-            <Ionicons name="search" size={18} color="#888" />
-            <TextInput
-              value={query}
-              onChangeText={setQuery}
-              placeholder="タグ・ファイル名で検索"
-              placeholderTextColor="#999"
-              style={styles.searchInput}
-              returnKeyType="search"
-              autoCorrect={false}
-            />
-            {query.length > 0 && (
-              <Pressable onPress={() => setQuery("")} hitSlop={8}>
-                <Ionicons name="close-circle" size={18} color="#bbb" />
-              </Pressable>
-            )}
-          </View>
-        }
         ListEmptyComponent={
-          <Text style={styles.empty}>
-            {query.trim()
-              ? "一致する写真がありません"
-              : "右下の＋から思い出を追加できます"}
-          </Text>
+          <Text style={styles.empty}>右下の＋から思い出を追加できます</Text>
         }
         renderSectionHeader={({ section }) => (
           <View style={styles.sectionHeader} pointerEvents="none">
@@ -484,24 +456,6 @@ const styles = StyleSheet.create({
   grid: {
     padding: GAP,
     paddingBottom: 96, // フローティングタブバーに最後の行が隠れないよう
-  },
-  // 検索バー（リスト先頭：スクロールで隠れて一覧を広く使える）
-  searchBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    margin: GAP,
-    marginBottom: 8,
-    paddingHorizontal: 12,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: "#f1f1f3",
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 15,
-    color: "#222",
-    paddingVertical: 0,
   },
   gridSelecting: {
     paddingBottom: 200, // 選択中はタブバーの上に出るアクションカード分も空ける
