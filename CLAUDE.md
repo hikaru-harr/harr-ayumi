@@ -77,7 +77,7 @@ npx supabase functions deploy tag  # 単一関数を本番へデプロイ（shar
 - **お気に入りは `is_favorite boolean`（既定 false）にインライン**（tags/share_ids と同じ方針・別テーブルなし）。写真詳細（`photo.tsx`）の右下の星ボタンでトグル（`setFavorite(id, value)`）。部分索引 `memories_favorite_idx`（`where is_favorite`）あり。タイムラインでの絞り込み表示は未実装。
 
 ### 共有機能（実装済み — README にない確定事項）
-- **共有の箱 = `shares` テーブル**（所有者 `user_id`、`name`）。写真との紐付けは **中間テーブルを持たず `memories.share_ids uuid[]`（配列）で多対多を表現**（tags と同じ簡素化方針）。`src/lib/shares.ts` の `addMemoriesToShare()` が各 memory の `share_ids` に追加する。
+- **共有の箱 = `shares` テーブル**（所有者 `user_id`、`name`）。写真との紐付けは **中間テーブルを持たず `memories.share_ids uuid[]`（配列）で多対多を表現**（tags と同じ簡素化方針）。`src/lib/shares.ts` の `addMemoriesToShare()` が各 memory の `share_ids` に追加、`removeMemoriesFromShare()` が外す（写真本体は消さない）。共有詳細（`shares/[id].tsx`）は `SelectablePhotoGrid` を **`shareId` 指定の共有詳細モード**で使い、長押し選択→「共有から外す」ができる（リンク設定は `headerComponent` として上部に差し込む）。
 - **公開リンク**: `shares.share_token`(unique) / `expires_at`(null=無期限) / `password_hash`(SHA-256)。`publishShare()` で発行（トークンは初回だけ生成、期限・パスワードは毎回更新）、`unpublishShare()` で3カラムをクリアして無効化。
 - **公開ページ `src/app/s/[token].tsx` はログイン不要**。`fetchPublicShare()` が anon キーで `functions/v1/share` を叩き、期限・パスワード検証を通った写真だけを署名付きURLで受け取る（RLSを跨ぐ処理はEdge Function側の service_role が担う）。
 

@@ -111,6 +111,32 @@ export async function addMemoriesToShare(
   }
 }
 
+// 選んだ写真を共有(箱)から外す（各 memory の share_ids から shareId を除く）。
+// 写真自体は削除しない＝他の共有やタイムラインには残る。
+export async function removeMemoriesFromShare(
+  shareId: string,
+  memoryIds: string[],
+): Promise<void> {
+  if (memoryIds.length === 0) return;
+
+  const { data, error } = await supabase
+    .from("memories")
+    .select("id, share_ids")
+    .in("id", memoryIds);
+  if (error) throw error;
+
+  for (const m of data ?? []) {
+    if (!m.share_ids.includes(shareId)) continue; // 入っていなければ飛ばす
+    const { error: upErr } = await supabase
+      .from("memories")
+      .update({
+        share_ids: m.share_ids.filter((s: string) => s !== shareId),
+      })
+      .eq("id", m.id);
+    if (upErr) throw upErr;
+  }
+}
+
 export type PublicShareItem = {
   id: string;
   type: "image" | "video";

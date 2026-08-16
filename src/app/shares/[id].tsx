@@ -2,15 +2,12 @@ import { useState, useEffect } from "react";
 import {
   View,
   Text,
-  FlatList,
   Pressable,
   TextInput,
   Modal,
   StyleSheet,
-  useWindowDimensions,
 } from "react-native";
-import { Image } from "expo-image";
-import { Stack, useLocalSearchParams } from "expo-router";
+import { Stack, router, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { listShareMemories, type MemoryItem } from "@/lib/memories";
 import {
@@ -19,9 +16,8 @@ import {
   unpublishShare,
   type Share,
 } from "@/lib/shares";
+import { SelectablePhotoGrid } from "@/components/SelectablePhotoGrid";
 
-const GAP = 2;
-const COLUMNS = 3;
 const DAY = 86400000;
 
 const PRESETS = [
@@ -37,8 +33,6 @@ function origin(): string {
 
 export default function ShareDetail() {
   const { id, name } = useLocalSearchParams<{ id: string; name?: string }>();
-  const { width } = useWindowDimensions();
-  const cellSize = (width - GAP * (COLUMNS + 1)) / COLUMNS;
 
   const [items, setItems] = useState<MemoryItem[]>([]);
   const [share, setShare] = useState<Share | null>(null);
@@ -154,23 +148,19 @@ export default function ShareDetail() {
           <Text style={styles.toastText}>{toast}</Text>
         </View>
       )}
-      <FlatList
-        data={items}
-        keyExtractor={(m) => m.id}
-        numColumns={COLUMNS}
-        columnWrapperStyle={styles.row}
-        contentContainerStyle={styles.grid}
-        ListHeaderComponent={header}
-        ListEmptyComponent={
+      <SelectablePhotoGrid
+        photos={items.map((m) => ({ ...m, status: "done" as const }))}
+        onPressPhoto={(p) =>
+          router.push({ pathname: "/photo", params: { id: p.id, type: p.type } })
+        }
+        shareId={id}
+        onRemovedFromShare={(ids) =>
+          setItems((prev) => prev.filter((m) => !ids.includes(m.id)))
+        }
+        headerComponent={header}
+        emptyComponent={
           <Text style={styles.empty}>この共有にはまだ写真がありません</Text>
         }
-        renderItem={({ item }) => (
-          <Image
-            source={{ uri: item.uri }}
-            style={[styles.cell, { width: cellSize, height: cellSize }]}
-            contentFit="cover"
-          />
-        )}
       />
 
       <Modal
@@ -245,9 +235,6 @@ export default function ShareDetail() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  grid: { padding: GAP },
-  row: { gap: GAP, marginBottom: GAP },
-  cell: { borderRadius: 4, backgroundColor: "#eee" },
   empty: { textAlign: "center", marginTop: 24, color: "#888" },
   linkSection: {
     padding: 16,

@@ -11,7 +11,12 @@ import {
 import { useState, type ReactElement } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { deleteMemories } from "@/lib/memories";
-import { listShares, addMemoriesToShare, type Share } from "@/lib/shares";
+import {
+  listShares,
+  addMemoriesToShare,
+  removeMemoriesFromShare,
+  type Share,
+} from "@/lib/shares";
 import { COLUMNS, buildSections, type Photo } from "@/lib/timeline";
 import { PhotoCell } from "@/components/PhotoCell";
 
@@ -26,6 +31,10 @@ type Props = {
   onDeleted?: (ids: string[]) => void; // 削除成功後、親のデータから除く
   onSelectingChange?: (selecting: boolean) => void; // 親のFAB出し分け等に
   emptyComponent?: ReactElement; // 一覧が空のときの表示
+  headerComponent?: ReactElement; // 一覧上部に差し込む（共有詳細のリンク設定など）
+  // shareId を渡すと「共有詳細モード」：下部アクションは「共有から外す」1つになる
+  shareId?: string;
+  onRemovedFromShare?: (ids: string[]) => void; // 外した後、親のデータから除く
 };
 
 // 長押しで選択モードに入り、下部メニューから共有/削除できるグリッド。
@@ -37,6 +46,9 @@ export function SelectablePhotoGrid({
   onDeleted,
   onSelectingChange,
   emptyComponent,
+  headerComponent,
+  shareId,
+  onRemovedFromShare,
 }: Props) {
   const { width } = useWindowDimensions();
   const cellSize = (width - GAP * (COLUMNS + 1)) / COLUMNS;
@@ -139,6 +151,20 @@ export function SelectablePhotoGrid({
     }
   };
 
+  // 共有詳細モード：選択した写真をこの共有から外す（写真自体は消さない）
+  const removeFromShare = async () => {
+    if (!shareId) return;
+    const ids = [...selectedIds];
+    try {
+      await removeMemoriesFromShare(shareId, ids);
+      onRemovedFromShare?.(ids);
+      exitSelect();
+      notify(`${ids.length}件を共有から外しました`);
+    } catch (e: any) {
+      console.warn("removeMemoriesFromShare failed:", e?.message ?? e);
+    }
+  };
+
   const sections = buildSections(photos);
 
   return (
@@ -163,6 +189,7 @@ export function SelectablePhotoGrid({
         keyExtractor={(row) => row.map((p) => p.id).join("-")}
         contentContainerStyle={[styles.grid, selecting && styles.gridSelecting]}
         stickySectionHeadersEnabled
+        ListHeaderComponent={headerComponent}
         ListEmptyComponent={emptyComponent}
         renderSectionHeader={({ section }) => (
           <View style={styles.sectionHeader} pointerEvents="none">
@@ -201,47 +228,74 @@ export function SelectablePhotoGrid({
         <View style={styles.actionCard}>
           <Text style={styles.actionCount}>{selectedIds.size}件を選択中</Text>
           <View style={styles.actionRow}>
-            <Pressable
-              onPress={openShareModal}
-              disabled={selectedIds.size === 0}
-              style={styles.actionItem}
-              hitSlop={8}
-            >
-              <Ionicons
-                name="share-social"
-                size={24}
-                color={selectedIds.size === 0 ? "#bbb" : "#208AEF"}
-              />
-              <Text
-                style={[
-                  styles.actionLabel,
-                  selectedIds.size === 0 && styles.actionLabelDisabled,
-                ]}
+            {shareId ? (
+              // 共有詳細モード：この共有から外すのみ
+              <Pressable
+                onPress={removeFromShare}
+                disabled={selectedIds.size === 0}
+                style={styles.actionItem}
+                hitSlop={8}
               >
-                共有に追加
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={requestDelete}
-              disabled={selectedIds.size === 0}
-              style={styles.actionItem}
-              hitSlop={8}
-            >
-              <Ionicons
-                name="trash"
-                size={24}
-                color={selectedIds.size === 0 ? "#bbb" : "#E5484D"}
-              />
-              <Text
-                style={[
-                  styles.actionLabel,
-                  styles.actionLabelDanger,
-                  selectedIds.size === 0 && styles.actionLabelDisabled,
-                ]}
-              >
-                削除
-              </Text>
-            </Pressable>
+                <Ionicons
+                  name="remove-circle-outline"
+                  size={24}
+                  color={selectedIds.size === 0 ? "#bbb" : "#E5484D"}
+                />
+                <Text
+                  style={[
+                    styles.actionLabel,
+                    styles.actionLabelDanger,
+                    selectedIds.size === 0 && styles.actionLabelDisabled,
+                  ]}
+                >
+                  共有から外す
+                </Text>
+              </Pressable>
+            ) : (
+              <>
+                <Pressable
+                  onPress={openShareModal}
+                  disabled={selectedIds.size === 0}
+                  style={styles.actionItem}
+                  hitSlop={8}
+                >
+                  <Ionicons
+                    name="share-social"
+                    size={24}
+                    color={selectedIds.size === 0 ? "#bbb" : "#208AEF"}
+                  />
+                  <Text
+                    style={[
+                      styles.actionLabel,
+                      selectedIds.size === 0 && styles.actionLabelDisabled,
+                    ]}
+                  >
+                    共有に追加
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={requestDelete}
+                  disabled={selectedIds.size === 0}
+                  style={styles.actionItem}
+                  hitSlop={8}
+                >
+                  <Ionicons
+                    name="trash"
+                    size={24}
+                    color={selectedIds.size === 0 ? "#bbb" : "#E5484D"}
+                  />
+                  <Text
+                    style={[
+                      styles.actionLabel,
+                      styles.actionLabelDanger,
+                      selectedIds.size === 0 && styles.actionLabelDisabled,
+                    ]}
+                  >
+                    削除
+                  </Text>
+                </Pressable>
+              </>
+            )}
           </View>
         </View>
       )}
