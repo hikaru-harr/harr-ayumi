@@ -3,10 +3,8 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  SectionList,
   ScrollView,
   Pressable,
-  useWindowDimensions,
 } from "react-native";
 import { useState, useCallback } from "react";
 import { router, useFocusEffect } from "expo-router";
@@ -14,16 +12,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
 import { listMemories } from "@/lib/memories";
-import {
-  COLUMNS,
-  buildSections,
-  filterPhotos,
-  type Photo,
-} from "@/lib/timeline";
+import { filterPhotos, type Photo } from "@/lib/timeline";
 import { addRecent, removeRecent } from "@/lib/search-history";
-import { PhotoCell } from "@/components/PhotoCell";
+import { SelectablePhotoGrid } from "@/components/SelectablePhotoGrid";
 
-const GAP = 2;
 const HISTORY_KEY = "ayumi.searchHistory";
 // Web(React Native Web)のTextInputに付くブラウザ既定のフォーカスアウトラインを消す。
 // RN の型に無い web 専用プロパティのため any でキャストして渡す。
@@ -31,9 +23,7 @@ const NO_OUTLINE: Record<string, string> = { outlineStyle: "none" };
 
 // 検索タブ。未入力時は「最近の検索」履歴、入力時はタグ＋ファイル名の絞り込み結果を表示。
 export default function Search() {
-  const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const cellSize = (width - GAP * (COLUMNS + 1)) / COLUMNS;
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [query, setQuery] = useState("");
   const [history, setHistory] = useState<string[]>([]);
@@ -80,7 +70,7 @@ export default function Search() {
   };
 
   const showHistory = !query.trim();
-  const sections = buildSections(filterPhotos(photos, query));
+  const filtered = filterPhotos(photos, query);
 
   return (
     <View style={styles.container}>
@@ -151,45 +141,24 @@ export default function Search() {
           )}
         </ScrollView>
       ) : (
-        <SectionList
-          sections={sections}
-          keyExtractor={(row) => row.map((p) => p.id).join("-")}
-          contentContainerStyle={styles.grid}
-          stickySectionHeadersEnabled
-          keyboardShouldPersistTaps="handled"
-          ListEmptyComponent={
+        <SelectablePhotoGrid
+          photos={filtered}
+          onPressPhoto={(p) => {
+            commitSearch();
+            router.push({
+              pathname: "/photo",
+              params: { id: p.id, type: p.type },
+            });
+          }}
+          onDeleted={(ids) =>
+            setPhotos((prev) => prev.filter((p) => !ids.includes(p.id)))
+          }
+          emptyComponent={
             <View style={styles.emptyBox}>
               <Ionicons name="sad-outline" size={40} color="#ccc" />
               <Text style={styles.empty}>一致する写真がありません</Text>
             </View>
           }
-          renderSectionHeader={({ section }) => (
-            <View style={styles.sectionHeader} pointerEvents="none">
-              <Text style={styles.sectionHeaderText}>{section.title}</Text>
-            </View>
-          )}
-          renderItem={({ item: row }) => (
-            <View style={styles.rowContainer}>
-              {row.map((p) => (
-                <PhotoCell
-                  key={p.id}
-                  photo={p}
-                  size={cellSize}
-                  selecting={false}
-                  selected={false}
-                  onPress={() => {
-                    commitSearch();
-                    router.push({
-                      pathname: "/photo",
-                      params: { id: p.id, type: p.type },
-                    });
-                  }}
-                  onLongPress={() => {}}
-                  onRetry={() => {}}
-                />
-              ))}
-            </View>
-          )}
         />
       )}
     </View>
@@ -228,30 +197,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: "#222",
     paddingVertical: 0,
-  },
-  grid: {
-    padding: GAP,
-    paddingBottom: 96, // フローティングタブバー分
-  },
-  rowContainer: {
-    flexDirection: "row",
-    gap: GAP,
-    marginBottom: GAP,
-  },
-  sectionHeader: {
-    alignItems: "center",
-    paddingVertical: 4,
-    backgroundColor: "transparent",
-  },
-  sectionHeaderText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#fff",
-    backgroundColor: "rgba(0,0,0,0.55)",
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 12,
-    overflow: "hidden",
   },
   emptyBox: {
     alignItems: "center",
