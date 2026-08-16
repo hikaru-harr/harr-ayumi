@@ -12,20 +12,15 @@ import {
 import { TagSheet } from "@/components/TagSheet";
 
 export default function PhotoScreen() {
-  const { id, uri, type } = useLocalSearchParams<{
-    id: string;
-    uri: string;
-    type: string;
-  }>();
+  const { id, type } = useLocalSearchParams<{ id: string; type: string }>();
   const isVideo = type === "video";
 
-  // 表示に使うURL。id があれば params の uri は使わず（リロード時に失効/壊れた
-  // URLを読みにいって FILE_NOT_FOUND になるため）、id から取り直した fresh URL のみ使う。
-  // id が無いフォールバック時だけ params の uri を初期値にする。
-  const [mediaUri, setMediaUri] = useState<string>(id ? "" : (uri ?? ""));
+  // 表示URLは id から取り直した fresh な署名URLのみ使う（params で URL を渡すと
+  // リロード時に失効/破損して FILE_NOT_FOUND になるため）。取得できるまでは空。
+  const [mediaUri, setMediaUri] = useState<string>("");
 
-  // Hooks は常に呼ぶ。id があるときは fresh URL を replaceAsync で入れるので初期は null。
-  const player = useVideoPlayer(isVideo && !id ? (uri ?? null) : null, (p) => {
+  // Hooks は常に呼ぶ。fresh URL を replaceAsync で入れるので初期ソースは null。
+  const player = useVideoPlayer(null, (p) => {
     p.loop = true;
     p.play();
   });
@@ -90,8 +85,8 @@ export default function PhotoScreen() {
     }
   };
 
-  // id があれば fresh URL を取れるので、params の uri が無くても進める
-  if (!id && !uri) return <View style={styles.container} />;
+  // id が無ければ表示のしようがない（通常は index からの遷移で必ず付く）
+  if (!id) return <View style={styles.container} />;
 
   // タグが無くても手動で付けられるよう、読込中以外は常に開ける
   const tagDisabled = loading;

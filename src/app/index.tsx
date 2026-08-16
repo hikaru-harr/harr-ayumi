@@ -276,7 +276,7 @@ export default function Index() {
                   }
                   router.push({
                     pathname: "/photo",
-                    params: { id: p.id, uri: p.uri, type: p.type },
+                    params: { id: p.id, type: p.type },
                   });
                 }}
                 onLongPress={() => {
