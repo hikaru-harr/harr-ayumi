@@ -280,7 +280,9 @@ export default function Index() {
           <Text style={styles.empty}>右下の＋から思い出を追加できます</Text>
         }
         renderSectionHeader={({ section }) => (
-          <Text style={styles.sectionHeader}>{section.title}</Text>
+          <View style={styles.sectionHeader} pointerEvents="none">
+            <Text style={styles.sectionHeaderText}>{section.title}</Text>
+          </View>
         )}
         renderItem={({ item: row }) => (
           <View style={styles.rowContainer}>
@@ -502,12 +504,21 @@ const styles = StyleSheet.create({
     gap: GAP,
     marginBottom: GAP,
   },
+  // 年月は画像に被せる小さな中央ピル（一覧のスペースを最大化）
   sectionHeader: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: "#333",
-    backgroundColor: "#fff",
-    paddingVertical: 8,
+    alignItems: "center",
+    paddingVertical: 4,
+    backgroundColor: "transparent",
+  },
+  sectionHeaderText: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#fff",
+    backgroundColor: "rgba(0,0,0,0.55)",
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 12,
+    overflow: "hidden",
   },
   empty: {
     textAlign: "center",
