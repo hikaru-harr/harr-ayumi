@@ -10,6 +10,7 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { editTagAt, removeTagAt, appendTag } from "@/lib/tags";
 
 type Props = {
   initialTags: string[]; // 開いた時点の保存済みタグ（編集の元）
@@ -25,22 +26,20 @@ export function TagSheet({ initialTags, saving, onCancel, onSave }: Props) {
   const [newTag, setNewTag] = useState("");
 
   const editDraft = (index: number, value: string) =>
-    setDraft((prev) => prev.map((t, i) => (i === index ? value : t)));
+    setDraft((prev) => editTagAt(prev, index, value));
 
   const removeDraft = (index: number) =>
-    setDraft((prev) => prev.filter((_, i) => i !== index));
+    setDraft((prev) => removeTagAt(prev, index));
 
   const addDraft = () => {
-    const v = newTag.trim();
-    if (!v) return;
-    setDraft((prev) => [...prev, v]);
+    if (!newTag.trim()) return;
+    setDraft((prev) => appendTag(prev, newTag));
     setNewTag("");
   };
 
   const submit = () => {
     // 追加入力に打ちかけの文字が残っていたら畳み込んで保存に含める
-    const pending = newTag.trim();
-    onSave(pending ? [...draft, pending] : draft);
+    onSave(appendTag(draft, newTag));
   };
 
   return (
