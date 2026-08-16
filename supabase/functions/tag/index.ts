@@ -98,9 +98,15 @@ async function tagOne(admin: any, mem: PendingMem): Promise<string[]> {
     .eq("id", mem.id)
     .maybeSingle();
   if (cur.error) throw new Error(`reread_failed: ${cur.error.message}`);
+  // 既存タグを優先しつつAIタグを足すが、合計は最大5に制限する。
+  // （AI応答は parseTags で5に切っているが、既存タグとの和集合で5を超えないため）
+  const MAX_TAGS = 5;
   const existing: string[] = cur.data?.tags ?? [];
   const merged = [...existing];
-  for (const t of aiTags) if (!merged.includes(t)) merged.push(t);
+  for (const t of aiTags) {
+    if (merged.length >= MAX_TAGS) break;
+    if (!merged.includes(t)) merged.push(t);
+  }
 
   const up = await admin
     .from("memories")
