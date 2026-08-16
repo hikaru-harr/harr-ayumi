@@ -62,11 +62,13 @@ export async function uploadMemory(input: UploadInput): Promise<string> {
 // タグ付けの失敗はアップロード成功を覆さない（握りつぶしてログのみ・連鎖は止めない）。
 let tagQueue: Promise<void> = Promise.resolve();
 
-export function enqueueTagging(memoryId: string): void {
+// image を渡すと、その縮小済み base64 データURLでAI処理する（原本はStorageに保存済み・
+// 関数側のメモリ節約のため）。未指定なら関数が Storage から原本をDLして処理する。
+export function enqueueTagging(memoryId: string, image?: string): void {
   tagQueue = tagQueue
     .then(async () => {
       const { error } = await supabase.functions.invoke("tag", {
-        body: { memoryId },
+        body: image ? { memoryId, image } : { memoryId },
       });
       if (error) {
         console.warn("tagging failed:", memoryId, error.message ?? error);

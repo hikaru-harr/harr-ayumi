@@ -11,6 +11,7 @@ import {
 import { useState, useEffect } from "react";
 import { router } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
+import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { Ionicons } from "@expo/vector-icons";
 import {
   uploadMemory,
@@ -30,6 +31,20 @@ import {
 import { PhotoCell } from "@/components/PhotoCell";
 
 const GAP = 2; // セル間・外周の余白
+
+// タグ付け用に画像を縮小した base64 データURLを作る（原本は別途Storageに保存済み）。
+// フル解像度(数MB)を関数へ送るとローカル edge-runtime のメモリ上限に達するため縮小する。
+async function makeTagImage(uri: string): Promise<string> {
+  const rendered = await ImageManipulator.manipulate(uri)
+    .resize({ width: 1024 })
+    .renderAsync();
+  const out = await rendered.saveAsync({
+    format: SaveFormat.JPEG,
+    compress: 0.7,
+    base64: true,
+  });
+  return `data:image/jpeg;base64,${out.base64 ?? ""}`;
+}
 
 export default function Index() {
   const { width } = useWindowDimensions();
@@ -81,14 +96,22 @@ export default function Index() {
       originalName: photo.originalName,
       takenAt: photo.takenAt,
     })
-      .then((realId) => {
+      .then(async (realId) => {
         setPhotos((prev) =>
           prev.map((p) =>
             p.id === photo.id ? { ...p, id: realId, status: "done" } : p,
           ),
         );
-        // 本物IDが分かったので、この画像のタグ付けをキューへ（動画は対象外）
-        if (photo.type === "image") enqueueTagging(realId);
+        // 本物IDが分かったので、この画像のタグ付けをキューへ（動画は対象外）。
+        // 縮小版を作って送る（失敗時は image なし＝関数が原本をDLするフォールバック）。
+        if (photo.type === "image") {
+          try {
+            enqueueTagging(realId, await makeTagImage(photo.uri));
+          } catch (e) {
+            console.warn("makeTagImage failed:", e);
+            enqueueTagging(realId);
+          }
+        }
       })
       .catch((e) => {
         console.warn("upload failed:", e?.message ?? e);

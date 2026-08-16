@@ -46,14 +46,23 @@ function parseTags(text: string): string[] {
 type PendingMem = { id: string; storage_key: string };
 
 // 1枚の画像にAIタグを付けてDBを更新する。付けたタグを返す（失敗時は例外）。
-async function tagOne(admin: any, mem: PendingMem): Promise<string[]> {
-  // 画像をStorageから取得して data URL(base64) に
-  const dl = await admin.storage.from("memories").download(mem.storage_key);
-  if (dl.error || !dl.data) {
-    throw new Error(`download_failed: ${dl.error?.message ?? "no data"}`);
+// providedDataUrl があればそれ（クライアントで縮小済みの base64）を使い、Storageから
+// 原本をDLしない（フル解像度を扱うとワーカーのメモリ上限に達するため）。
+async function tagOne(
+  admin: any,
+  mem: PendingMem,
+  providedDataUrl?: string,
+): Promise<string[]> {
+  let dataUrl = providedDataUrl;
+  if (!dataUrl) {
+    // 画像をStorageから取得して data URL(base64) に
+    const dl = await admin.storage.from("memories").download(mem.storage_key);
+    if (dl.error || !dl.data) {
+      throw new Error(`download_failed: ${dl.error?.message ?? "no data"}`);
+    }
+    const bytes = new Uint8Array(await dl.data.arrayBuffer());
+    dataUrl = `data:${extToMime(mem.storage_key)};base64,${encodeBase64(bytes)}`;
   }
-  const bytes = new Uint8Array(await dl.data.arrayBuffer());
-  const dataUrl = `data:${extToMime(mem.storage_key)};base64,${encodeBase64(bytes)}`;
 
   // OpenAI互換API（プロバイダは環境変数で差し替え可能。ロックインしない）
   const baseUrl = Deno.env.get("AI_BASE_URL") ?? "https://openrouter.ai/api/v1";
@@ -140,6 +149,8 @@ Deno.serve(async (req) => {
   try {
     const body = await req.json().catch(() => ({}));
     const memoryId: string | undefined = body?.memoryId;
+    // クライアントが縮小した画像(base64 データURL)。あれば Storage DL せずこれを使う。
+    const inlineImage: string | undefined = body?.image;
 
     const admin = createClient(
       Deno.env.get("SUPABASE_URL")!,
@@ -162,7 +173,7 @@ Deno.serve(async (req) => {
       // 「前の1枚が終わってから次」を保証する。
       const job = tagChain
         .catch(() => {}) // 前段の失敗は無視して継続
-        .then(() => tagOne(admin, mem))
+        .then(() => tagOne(admin, mem, inlineImage))
         .catch((e) => console.error("tag bg failed:", memoryId, String(e)));
       tagChain = job;
       // @ts-ignore Supabase Edge Runtime のグローバル（レスポンス後も処理を継続）
