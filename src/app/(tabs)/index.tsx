@@ -451,9 +451,10 @@ const styles = StyleSheet.create({
   },
   grid: {
     padding: GAP,
+    paddingBottom: 96, // フローティングタブバーに最後の行が隠れないよう
   },
   gridSelecting: {
-    paddingBottom: 120, // 下部アクションカードに最後の行が隠れないよう余白
+    paddingBottom: 200, // 選択中はタブバーの上に出るアクションカード分も空ける
   },
   confirmBackdrop: {
     flex: 1,
@@ -560,19 +561,17 @@ const styles = StyleSheet.create({
   },
   actionCard: {
     position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: "#fff",
-    borderTopWidth: 1,
-    borderTopColor: "#eee",
-    paddingTop: 12,
-    paddingBottom: 32, // ホームインジケータ分の余白
-    // 上向きの影で浮かせる
+    left: 16,
+    right: 16,
+    bottom: 88, // フローティングタブバー(bottom16+高さ60)の上に重ならず出す
+    backgroundColor: "rgba(255,255,255,0.96)",
+    borderRadius: 20,
+    paddingVertical: 12,
+    // 影で浮かせる
     shadowColor: "#000",
-    shadowOpacity: 0.1,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: -2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
     elevation: 8,
   },
   actionCount: {

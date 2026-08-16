@@ -7,7 +7,25 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         tabBarActiveTintColor: "#208AEF",
+        tabBarInactiveTintColor: "#888",
         headerTitleAlign: "center",
+        // 下端に接さず少し浮かせた半透明のフローティングバー
+        tabBarStyle: {
+          position: "absolute",
+          left: 16,
+          right: 16,
+          bottom: 16,
+          height: 60,
+          borderRadius: 24,
+          borderTopWidth: 0,
+          paddingTop: 6,
+          backgroundColor: "rgba(255,255,255,0.85)",
+          shadowColor: "#000",
+          shadowOpacity: 0.15,
+          shadowRadius: 12,
+          shadowOffset: { width: 0, height: 4 },
+          elevation: 8,
+        },
       }}
     >
       <Tabs.Screen

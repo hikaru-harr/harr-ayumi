@@ -93,6 +93,7 @@ const styles = StyleSheet.create({
   },
   grid: {
     padding: GAP,
+    paddingBottom: 96, // フローティングタブバーに最後の行が隠れないよう
   },
   rowContainer: {
     flexDirection: "row",
