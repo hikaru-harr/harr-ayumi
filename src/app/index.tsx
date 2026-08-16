@@ -150,6 +150,12 @@ export default function Index() {
     setSelectedIds(new Set());
   };
 
+  // 写真を長押ししたら選択モードに入り、その1枚を選択（Google フォト風）
+  const enterSelectWith = (id: string) => {
+    setSelecting(true);
+    setSelectedIds(new Set([id]));
+  };
+
   const openShareModal = async () => {
     try {
       setShares(await listShares());
@@ -178,37 +184,21 @@ export default function Index() {
           <Text style={styles.noticeText}>{notice}</Text>
         </View>
       )}
-      <View style={[styles.toolbar, selecting && styles.toolbarSpread]}>
-        {selecting ? (
-          <>
-            <Pressable onPress={exitSelect} hitSlop={8}>
-              <Text style={styles.toolbarBtn}>キャンセル</Text>
-            </Pressable>
-            <Pressable
-              onPress={openShareModal}
-              disabled={selectedIds.size === 0}
-              hitSlop={8}
-            >
-              <Text
-                style={[
-                  styles.toolbarBtn,
-                  selectedIds.size === 0 && styles.toolbarDisabled,
-                ]}
-              >
-                共有に追加 ({selectedIds.size})
-              </Text>
-            </Pressable>
-          </>
-        ) : (
-          <Pressable onPress={() => setSelecting(true)} hitSlop={8}>
-            <Text style={styles.toolbarBtn}>選択</Text>
+      {/* 選択中は上部左にキャンセルのみ（操作は下部メニューに集約）。長押しで開始 */}
+      {selecting && (
+        <View style={[styles.toolbar, styles.toolbarStart]}>
+          <Pressable onPress={exitSelect} hitSlop={8}>
+            <Text style={styles.toolbarBtn}>キャンセル</Text>
           </Pressable>
-        )}
-      </View>
+        </View>
+      )}
       <SectionList
         sections={sections}
         keyExtractor={(row) => row.map((p) => p.id).join("-")}
-        contentContainerStyle={styles.grid}
+        contentContainerStyle={[
+          styles.grid,
+          selecting && styles.gridSelecting,
+        ]}
         stickySectionHeadersEnabled
         ListEmptyComponent={
           <Text style={styles.empty}>右下の＋から思い出を追加できます</Text>
@@ -232,6 +222,10 @@ export default function Index() {
                     params: { id: p.id, uri: p.uri, type: p.type },
                   });
                 }}
+                onLongPress={() => {
+                  if (p.status === "done" && !selecting) enterSelectWith(p.id);
+                }}
+                delayLongPress={250}
                 style={[styles.cell, { width: cellSize, height: cellSize }]}
               >
                 <Image
@@ -240,17 +234,24 @@ export default function Index() {
                   contentFit="cover"
                 />
                 {selecting && p.status === "done" && (
-                  <View style={styles.checkOverlay} pointerEvents="none">
-                    <Ionicons
-                      name={
+                  <>
+                    {selectedIds.has(p.id) && (
+                      <View style={styles.selectedTint} pointerEvents="none" />
+                    )}
+                    <View
+                      style={[
+                        styles.checkBadge,
                         selectedIds.has(p.id)
-                          ? "checkmark-circle"
-                          : "ellipse-outline"
-                      }
-                      size={24}
-                      color="#fff"
-                    />
-                  </View>
+                          ? styles.checkBadgeOn
+                          : styles.checkBadgeOff,
+                      ]}
+                      pointerEvents="none"
+                    >
+                      {selectedIds.has(p.id) && (
+                        <Ionicons name="checkmark" size={15} color="#fff" />
+                      )}
+                    </View>
+                  </>
                 )}
                 {p.status === "done" && p.type === "video" && (
                   <View style={styles.playBadge} pointerEvents="none">
@@ -280,15 +281,56 @@ export default function Index() {
         )}
       />
 
-      <Pressable
-        style={styles.fab}
-        onPress={handleAdd}
-        accessibilityRole="button"
-        accessibilityLabel="思い出を追加"
-        hitSlop={8}
-      >
-        <Ionicons name="add" size={32} color="#fff" />
-      </Pressable>
+      {/* 追加ボタンは通常時のみ（選択中は下部アクションと入れ替え） */}
+      {!selecting && (
+        <Pressable
+          style={styles.fab}
+          onPress={handleAdd}
+          accessibilityRole="button"
+          accessibilityLabel="思い出を追加"
+          hitSlop={8}
+        >
+          <Ionicons name="add" size={32} color="#fff" />
+        </Pressable>
+      )}
+
+      {/* 選択中の下部アクションメニュー（暗転させず、上の写真を選び続けられる） */}
+      {selecting && (
+        <View style={styles.actionCard}>
+          <Text style={styles.actionCount}>
+            {selectedIds.size}件を選択中
+          </Text>
+          <View style={styles.actionRow}>
+            <Pressable
+              onPress={openShareModal}
+              disabled={selectedIds.size === 0}
+              style={styles.actionItem}
+              hitSlop={8}
+            >
+              <Ionicons
+                name="share-social"
+                size={24}
+                color={selectedIds.size === 0 ? "#bbb" : "#208AEF"}
+              />
+              <Text
+                style={[
+                  styles.actionLabel,
+                  selectedIds.size === 0 && styles.actionLabelDisabled,
+                ]}
+              >
+                共有に追加
+              </Text>
+            </Pressable>
+            {/* 削除は将来対応（今回はボタンのみ・無効） */}
+            <Pressable disabled style={styles.actionItem} hitSlop={8}>
+              <Ionicons name="trash" size={24} color="#ccc" />
+              <Text style={[styles.actionLabel, styles.actionLabelDisabled]}>
+                削除
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
 
       <Modal
         visible={shareModalOpen}
@@ -330,6 +372,9 @@ const styles = StyleSheet.create({
   },
   grid: {
     padding: GAP,
+  },
+  gridSelecting: {
+    paddingBottom: 120, // 下部アクションカードに最後の行が隠れないよう余白
   },
   rowContainer: {
     flexDirection: "row",
@@ -431,21 +476,87 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: "#eee",
   },
-  toolbarSpread: {
-    justifyContent: "space-between",
+  toolbarStart: {
+    justifyContent: "flex-start",
+  },
+  actionCard: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "#fff",
+    borderTopWidth: 1,
+    borderTopColor: "#eee",
+    paddingTop: 12,
+    paddingBottom: 32, // ホームインジケータ分の余白
+    // 上向きの影で浮かせる
+    shadowColor: "#000",
+    shadowOpacity: 0.1,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: -2 },
+    elevation: 8,
+  },
+  actionCount: {
+    textAlign: "center",
+    color: "#888",
+    fontSize: 13,
+    marginBottom: 8,
+  },
+  actionRow: {
+    flexDirection: "row",
+    justifyContent: "space-around",
+  },
+  actionItem: {
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 24,
+  },
+  actionLabel: {
+    color: "#208AEF",
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  actionLabelDisabled: {
+    color: "#bbb",
   },
   toolbarBtn: {
     color: "#208AEF",
     fontSize: 15,
     fontWeight: "600",
   },
-  toolbarDisabled: {
-    color: "#aaa",
-  },
-  checkOverlay: {
+  // 選択セルに重ねる青み（選択が一目で分かる）
+  selectedTint: {
     position: "absolute",
-    top: 4,
-    right: 4,
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "rgba(32,138,239,0.28)",
+  },
+  // 右上のチェックバッジ。白リング＋下地でどんな写真でも視認できる
+  checkBadge: {
+    position: "absolute",
+    top: 6,
+    right: 6,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderColor: "#fff",
+    alignItems: "center",
+    justifyContent: "center",
+    // 白リングを暗い写真からも分けるための影
+    shadowColor: "#000",
+    shadowOpacity: 0.3,
+    shadowRadius: 2,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 3,
+  },
+  checkBadgeOn: {
+    backgroundColor: "#208AEF",
+  },
+  checkBadgeOff: {
+    backgroundColor: "rgba(0,0,0,0.35)",
   },
   modalBackdrop: {
     flex: 1,
