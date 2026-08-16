@@ -60,29 +60,42 @@ async function tagOne(admin: any, mem: PendingMem): Promise<string[]> {
   const apiKey = Deno.env.get("AI_API_KEY") ?? "";
   const model = Deno.env.get("AI_MODEL") ?? "google/gemini-2.0-flash-001";
 
-  const res = await fetch(`${baseUrl}/chat/completions`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model,
-      messages: [
-        {
-          role: "user",
-          content: [
-            {
-              type: "text",
-              text:
-                'この画像に写っているものや雰囲気を表す日本語のタグを最大5個、JSON配列だけで返してください。説明や前置きは不要です。例: ["旅行","海","夕日"]',
-            },
-            { type: "image_url", image_url: { url: dataUrl } },
-          ],
-        },
-      ],
-    }),
-  });
+  // AI呼び出しがハングしても関数全体を巻き込まないよう単発でタイムアウトさせる
+  const timeoutMs = Number(Deno.env.get("AI_TIMEOUT_MS") ?? "20000");
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  let res: Response;
+  try {
+    res = await fetch(`${baseUrl}/chat/completions`, {
+      method: "POST",
+      signal: ctrl.signal,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        messages: [
+          {
+            role: "user",
+            content: [
+              {
+                type: "text",
+                text:
+                  'この画像に写っているものや雰囲気を表す日本語のタグを最大5個、JSON配列だけで返してください。説明や前置きは不要です。例: ["旅行","海","夕日"]',
+              },
+              { type: "image_url", image_url: { url: dataUrl } },
+            ],
+          },
+        ],
+      }),
+    });
+  } catch (e) {
+    // AbortError(タイムアウト)を含む fetch 失敗
+    throw new Error(`ai_fetch_failed: ${String(e)}`);
+  } finally {
+    clearTimeout(timer);
+  }
   if (!res.ok) {
     throw new Error(`ai_error ${res.status}: ${(await res.text()).slice(0, 300)}`);
   }
@@ -147,7 +160,8 @@ Deno.serve(async (req) => {
     }
 
     // --- バッチモード（memoryId なし）: 未処理(tags空 & image)を最大N件 ---
-    const limit = Number(Deno.env.get("TAG_BATCH_LIMIT") ?? "5");
+    // 1回の invoke を短く保つため既定を小さめに（remaining で runTagging が継続処理する）
+    const limit = Number(Deno.env.get("TAG_BATCH_LIMIT") ?? "2");
     const { data: pending, error: pErr } = await admin
       .from("memories")
       .select("id, storage_key")

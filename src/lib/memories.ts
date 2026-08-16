@@ -61,8 +61,9 @@ export async function uploadMemory(input: UploadInput): Promise<string> {
 // 1回の呼び出しは最大N件なので、remaining が無くなるまで繰り返す（裏で順次処理）。
 // タグ付けの失敗はアップロード成功を覆さない（握りつぶしてログのみ）。
 export async function runTagging(): Promise<void> {
-  for (let i = 0; i < 20; i++) {
-    // 安全上限20回（=最大100件/キック）
+  // 1回のバッチ(TAG_BATCH_LIMIT)は小さめなので、remaining が尽きるまで多めに繰り返す。
+  // 通常は数回で remaining:false になり早期終了する（下限は暴走防止の安全上限）。
+  for (let i = 0; i < 50; i++) {
     const { data, error } = await supabase.functions.invoke("tag", {
       body: {},
     });

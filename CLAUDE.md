@@ -61,7 +61,7 @@ npx supabase functions deploy tag  # 単一関数を本番へデプロイ（shar
 - **メディア実体はまだ R2 ではなく、private な Supabase Storage バケット `memories`**。README の「初期はStorageのみで始め、伸びたらR2へ移す」段階にいる。**未導入は R2 のみ**（Edge Function・署名付きURLは導入済み。後述の「Edge Functions」参照）。
 - **`src/lib/memories.ts` の `uploadMemory()` が実アップロードの本命であり、将来 R2 へ差し替える単一地点**。ここは Storage へ直接 `upload` → `memories` テーブルへ `insert`（失敗時はアップロード済みファイルを掃除）する。
 - **タイムライン画面（`src/app/index.tsx`）は `uploadMemory()`・`listMemories()` に実接続済み**（実アップロード・実データ表示は動く）。残る `setTimeout` は通知の自動消去用でアップロードとは無関係。
-- **AIタグ付け（`functions/tag`）はフロント接続済み**。`uploadMemory()` 自体は `tags: []` で insert し、`src/app/index.tsx` が全アップロード完了後に `runTagging()` を裏でキック（`Promise.allSettled(...).then(() => runTagging())`、結果は待たない）。`runTagging()` は `tag` をバッチモードで `remaining` が尽きるまで（安全上限20回）繰り返し呼ぶ。生成後のタグは**写真詳細画面（`src/app/photo.tsx`）の右下ボタン**から確認・編集・削除・追加できる（`getMemoryTags()` で取得、`updateMemoryTags()` で保存＝trim・空・重複を除去）。タグ付けは非同期なので、アップロード直後の写真は仮ID（`${now}-${i}`）のままで詳細のタグ取得が空になる（再読込で本物IDになれば有効）— 差し替えは未対応。
+- **AIタグ付け（`functions/tag`）はフロント接続済み**。`uploadMemory()` 自体は `tags: []` で insert し、`src/app/index.tsx` が全アップロード完了後に `runTagging()` を裏でキック（`Promise.allSettled(...).then(() => runTagging())`、結果は待たない）。`runTagging()` は `tag` をバッチモードで `remaining` が尽きるまで（安全上限50回。1回の処理数は Edge Function 側 `TAG_BATCH_LIMIT`、既定2）繰り返し呼ぶ。生成後のタグは**写真詳細画面（`src/app/photo.tsx`）の右下ボタン**から確認・編集・削除・追加できる（`getMemoryTags()` で取得、`updateMemoryTags()` で保存＝trim・空・重複を除去）。アップロード直後の写真も `uploadMemory()` が返す本物IDへ差し替え済み（`index.tsx`）なので詳細のタグ取得は効く。ただしタグ付け自体は非同期なので、付与が終わるまでは詳細のタグが空のこともある。
 
 ### 認証とルーティング
 - `src/app/_layout.tsx` が `supabase.auth` のセッションを購読し、`<Stack.Protected guard={!!session}>` でルートを出し分ける（expo-router の宣言的ガード）。ログイン済み → `index`/`photo`、未ログイン → `login`。**画面の保護はこのガードで行い、各画面内で個別にリダイレクトしない**。
