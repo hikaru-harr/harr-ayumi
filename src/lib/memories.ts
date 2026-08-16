@@ -12,8 +12,9 @@ async function sha256Hex(buf: ArrayBuffer): Promise<string> {
     .join("");
 }
 
-// メディアを Storage に保存し memories に記録する（将来R2へ差し替える地点）
-export async function uploadMemory(input: UploadInput): Promise<void> {
+// メディアを Storage に保存し memories に記録する（将来R2へ差し替える地点）。
+// 挿入した本物の memory id を返す（呼び出し側で仮ID→本物IDの差し替えに使う）。
+export async function uploadMemory(input: UploadInput): Promise<string> {
   const { data: userData } = await supabase.auth.getUser();
   const userId = userData.user?.id;
   if (!userId) throw new Error("未ログインです");
@@ -35,20 +36,25 @@ export async function uploadMemory(input: UploadInput): Promise<void> {
     .upload(storageKey, buf, { contentType, upsert: false });
   if (up.error) throw up.error;
 
-  const ins = await supabase.from("memories").insert({
-    user_id: userId,
-    type: input.type,
-    storage_key: storageKey,
-    original_name: input.originalName,
-    content_hash: contentHash,
-    taken_at: new Date(input.takenAt).toISOString(),
-    tags: [],
-  });
+  const ins = await supabase
+    .from("memories")
+    .insert({
+      user_id: userId,
+      type: input.type,
+      storage_key: storageKey,
+      original_name: input.originalName,
+      content_hash: contentHash,
+      taken_at: new Date(input.takenAt).toISOString(),
+      tags: [],
+    })
+    .select("id")
+    .single();
   if (ins.error) {
     // insert に失敗したらアップロード済みファイルを掃除
     await supabase.storage.from("memories").remove([storageKey]);
     throw ins.error;
   }
+  return ins.data.id as string;
 }
 
 // 未処理(tags空)のタグ付けをサーバーのバッチ関数に依頼する。

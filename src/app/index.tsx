@@ -72,20 +72,26 @@ export default function Index() {
       prev.map((p) => (p.id === id ? { ...p, status } : p)),
     );
 
-  // Storageへアップロードし memories に保存（完了/失敗でステータス更新）
-  const runUpload = (photo: Photo) => {
+  // Storageへアップロードし memories に保存。成功時に仮ID→本物IDへ差し替える。
+  // Promise を返すので呼び出し側で完了を待てる（allSettled → runTagging）。
+  const runUpload = (photo: Photo) =>
     uploadMemory({
       uri: photo.uri,
       type: photo.type,
       originalName: photo.originalName,
       takenAt: photo.takenAt,
     })
-      .then(() => setStatus(photo.id, "done"))
+      .then((realId) =>
+        setPhotos((prev) =>
+          prev.map((p) =>
+            p.id === photo.id ? { ...p, id: realId, status: "done" } : p,
+          ),
+        ),
+      )
       .catch((e) => {
         console.warn("upload failed:", e?.message ?? e);
         setStatus(photo.id, "failed");
       });
-  };
 
   const retryUpload = (id: string) => {
     const photo = photos.find((p) => p.id === id);
