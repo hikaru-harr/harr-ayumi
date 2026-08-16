@@ -34,6 +34,7 @@ export default function Search() {
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [query, setQuery] = useState("");
   const [history, setHistory] = useState<string[]>([]);
+  const [focused, setFocused] = useState(false);
 
   // タブに戻るたび最新化（写真とタグ、履歴を読む）
   useFocusEffect(
@@ -80,12 +81,24 @@ export default function Search() {
 
   return (
     <View style={styles.container}>
-      <View style={[styles.searchBar, { marginTop: insets.top + 8 }]}>
-        <Ionicons name="search" size={18} color="#888" />
+      <View
+        style={[
+          styles.searchBar,
+          { marginTop: insets.top + 8 },
+          focused && styles.searchBarFocused,
+        ]}
+      >
+        <Ionicons
+          name="search"
+          size={18}
+          color={focused ? "#208AEF" : "#888"}
+        />
         <TextInput
           value={query}
           onChangeText={setQuery}
           onSubmitEditing={commitSearch}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           placeholder="タグ・ファイル名で検索"
           placeholderTextColor="#999"
           style={styles.searchInput}
@@ -189,15 +202,27 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 8,
     marginHorizontal: 12,
-    marginBottom: 4,
-    paddingHorizontal: 12,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: "#f1f1f3",
+    marginBottom: 8,
+    paddingHorizontal: 14,
+    height: 46,
+    borderRadius: 14,
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: "#e2e2e6",
+    // 浮きすぎない微かな影
+    shadowColor: "#000",
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
+  },
+  searchBarFocused: {
+    borderColor: "#208AEF",
+    shadowOpacity: 0.12,
   },
   searchInput: {
     flex: 1,
-    fontSize: 15,
+    fontSize: 16,
     color: "#222",
     paddingVertical: 0,
   },
