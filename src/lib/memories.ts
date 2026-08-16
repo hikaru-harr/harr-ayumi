@@ -86,6 +86,30 @@ export async function getMemoryTags(id: string): Promise<string[]> {
   return data?.tags ?? [];
 }
 
+// 指定 memory の fresh な署名付きURLと種別を取得（詳細画面用）。
+// 署名URLは1時間で失効するため、リロード/ディープリンク時は params を信じず都度これで取り直す。
+export async function getMemoryMedia(
+  id: string,
+): Promise<{ uri: string; type: "image" | "video" } | null> {
+  const { data, error } = await supabase
+    .from("memories")
+    .select("storage_key, type")
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+
+  const signed = await supabase.storage
+    .from("memories")
+    .createSignedUrl(data.storage_key, 3600); // 1時間有効
+  if (signed.error) throw signed.error;
+
+  return {
+    uri: signed.data.signedUrl,
+    type: data.type === "video" ? "video" : "image",
+  };
+}
+
 // タグ列を保存する（前後空白除去・空文字/重複を除いてから更新）。RLSで自分の行のみ可
 export async function updateMemoryTags(
   id: string,

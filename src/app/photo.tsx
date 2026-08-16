@@ -4,7 +4,11 @@ import { useVideoPlayer, VideoView } from "expo-video";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { getMemoryTags, updateMemoryTags } from "@/lib/memories";
+import {
+  getMemoryTags,
+  updateMemoryTags,
+  getMemoryMedia,
+} from "@/lib/memories";
 import { TagSheet } from "@/components/TagSheet";
 
 export default function PhotoScreen() {
@@ -15,11 +19,31 @@ export default function PhotoScreen() {
   }>();
   const isVideo = type === "video";
 
+  // 表示に使うURL。初期は params の uri（通常遷移では即描画できる）だが、
+  // リロード/失効に備えて id から fresh な署名URLを取り直して上書きする。
+  const [mediaUri, setMediaUri] = useState<string>(uri ?? "");
+
   // Hooks は常に呼ぶ。動画でないときは source を null にして再生しない
-  const player = useVideoPlayer(isVideo ? uri : null, (p) => {
+  const player = useVideoPlayer(isVideo ? (uri ?? null) : null, (p) => {
     p.loop = true;
     p.play();
   });
+
+  // マウント時に id から fresh URL を取得。画像は state を更新、動画は player を差し替え。
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    getMemoryMedia(id)
+      .then((m) => {
+        if (!active || !m) return;
+        setMediaUri(m.uri);
+        if (isVideo) player.replaceAsync(m.uri).catch(() => {});
+      })
+      .catch((e) => console.warn("getMemoryMedia failed:", e?.message ?? e));
+    return () => {
+      active = false;
+    };
+  }, [id, isVideo, player]);
 
   const [tags, setTags] = useState<string[]>([]);
   // id が無ければ取得しない＝最初からロード完了扱い
@@ -59,7 +83,8 @@ export default function PhotoScreen() {
     }
   };
 
-  if (!uri) return <View style={styles.container} />;
+  // id があれば fresh URL を取れるので、params の uri が無くても進める
+  if (!id && !uri) return <View style={styles.container} />;
 
   // タグが無くても手動で付けられるよう、読込中以外は常に開ける
   const tagDisabled = loading;
@@ -75,7 +100,11 @@ export default function PhotoScreen() {
           nativeControls
         />
       ) : (
-        <Image source={{ uri }} style={styles.media} contentFit="contain" />
+        <Image
+          source={{ uri: mediaUri }}
+          style={styles.media}
+          contentFit="contain"
+        />
       )}
 
       {/* 右下の操作ボタン列（今後お気に入り等をここに縦積みする） */}
