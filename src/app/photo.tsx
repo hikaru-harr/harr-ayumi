@@ -61,7 +61,9 @@ export default function PhotoScreen() {
 
   if (!uri) return <View style={styles.container} />;
 
-  const tagDisabled = loading || tags.length === 0;
+  // タグが無くても手動で付けられるよう、読込中以外は常に開ける
+  const tagDisabled = loading;
+  const hasTags = tags.length > 0;
 
   return (
     <View style={styles.container}>
@@ -91,6 +93,7 @@ export default function PhotoScreen() {
             size={24}
             color={tagDisabled ? "#888" : "#fff"}
           />
+          {hasTags && <View style={styles.tagDot} pointerEvents="none" />}
         </Pressable>
       </View>
 
@@ -140,5 +143,17 @@ const styles = StyleSheet.create({
   actionBtnDisabled: {
     backgroundColor: "rgba(0,0,0,0.4)", // 押せない＝さらに沈めてリングも暗く
     borderColor: "rgba(255,255,255,0.4)",
+  },
+  // タグが付いていることを示す小さな点（右上）
+  tagDot: {
+    position: "absolute",
+    top: 8,
+    right: 8,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: "#208AEF",
+    borderWidth: 1.5,
+    borderColor: "#fff",
   },
 });

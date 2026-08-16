@@ -88,11 +88,26 @@ async function tagOne(admin: any, mem: PendingMem): Promise<string[]> {
   }
   const data = await res.json();
   const text = data?.choices?.[0]?.message?.content ?? "[]";
-  const tags = parseTags(text);
+  const aiTags = parseTags(text);
 
-  const up = await admin.from("memories").update({ tags }).eq("id", mem.id);
+  // 更新直前に現在のタグを読み、AIタグと和集合にする。
+  // AI呼び出し中にユーザーが手動で付けたタグを上書きで消さないため。
+  const cur = await admin
+    .from("memories")
+    .select("tags")
+    .eq("id", mem.id)
+    .maybeSingle();
+  if (cur.error) throw new Error(`reread_failed: ${cur.error.message}`);
+  const existing: string[] = cur.data?.tags ?? [];
+  const merged = [...existing];
+  for (const t of aiTags) if (!merged.includes(t)) merged.push(t);
+
+  const up = await admin
+    .from("memories")
+    .update({ tags: merged })
+    .eq("id", mem.id);
   if (up.error) throw new Error(`update_failed: ${up.error.message}`);
-  return tags;
+  return merged;
 }
 
 Deno.serve(async (req) => {
