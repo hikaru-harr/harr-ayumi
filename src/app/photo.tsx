@@ -8,6 +8,7 @@ import {
   getMemoryTags,
   updateMemoryTags,
   getMemoryMedia,
+  setFavorite,
 } from "@/lib/memories";
 import { TagSheet } from "@/components/TagSheet";
 
@@ -18,6 +19,7 @@ export default function PhotoScreen() {
   // 表示URLは id から取り直した fresh な署名URLのみ使う（params で URL を渡すと
   // リロード時に失効/破損して FILE_NOT_FOUND になるため）。取得できるまでは空。
   const [mediaUri, setMediaUri] = useState<string>("");
+  const [favorite, setFavoriteState] = useState(false);
 
   // Hooks は常に呼ぶ。fresh URL を replaceAsync で入れるので初期ソースは null。
   const player = useVideoPlayer(null, (p) => {
@@ -33,6 +35,7 @@ export default function PhotoScreen() {
       .then((m) => {
         if (!active || !m) return;
         setMediaUri(m.uri);
+        setFavoriteState(m.isFavorite);
         // 動画は source 差し替え後に再生開始（setup の play は空ソースに対して走るため）
         if (isVideo) {
           player
@@ -85,6 +88,16 @@ export default function PhotoScreen() {
     }
   };
 
+  // お気に入りをトグル（楽観的更新：失敗したら元に戻す）
+  const toggleFavorite = () => {
+    const next = !favorite;
+    setFavoriteState(next);
+    setFavorite(id, next).catch((e) => {
+      console.warn("setFavorite failed:", e?.message ?? e);
+      setFavoriteState(!next);
+    });
+  };
+
   // id が無ければ表示のしようがない（通常は index からの遷移で必ず付く）
   if (!id) return <View style={styles.container} />;
 
@@ -109,8 +122,21 @@ export default function PhotoScreen() {
         />
       ) : null}
 
-      {/* 右下の操作ボタン列（今後お気に入り等をここに縦積みする） */}
+      {/* 右下の操作ボタン列（お気に入り・タグ…を縦積み） */}
       <View style={styles.actions} pointerEvents="box-none">
+        <Pressable
+          onPress={toggleFavorite}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={favorite ? "お気に入りを解除" : "お気に入りに追加"}
+          style={styles.actionBtn}
+        >
+          <Ionicons
+            name={favorite ? "star" : "star-outline"}
+            size={24}
+            color={favorite ? "#FFC93C" : "#fff"}
+          />
+        </Pressable>
         <Pressable
           onPress={() => setModalOpen(true)}
           disabled={tagDisabled}

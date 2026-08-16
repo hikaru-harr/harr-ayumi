@@ -72,6 +72,7 @@ npx supabase functions deploy tag  # 単一関数を本番へデプロイ（shar
 - **内容重複の防止**: `unique(user_id, content_hash)`。`content_hash` はファイル内容の SHA-256。
 - **Storage のパス規約**: `{user_id}/{uuid}.{拡張子}`。RLS は DB・Storage とも「パス先頭フォルダ = `auth.uid()`」で自分のデータのみ CRUD 可。
 - `type` は現状 `'image' | 'video'`（`document` は将来追加）。`taken_at` がタイムラインの並び順。
+- **お気に入りは `is_favorite boolean`（既定 false）にインライン**（tags/share_ids と同じ方針・別テーブルなし）。写真詳細（`photo.tsx`）の右下の星ボタンでトグル（`setFavorite(id, value)`）。部分索引 `memories_favorite_idx`（`where is_favorite`）あり。タイムラインでの絞り込み表示は未実装。
 
 ### 共有機能（実装済み — README にない確定事項）
 - **共有の箱 = `shares` テーブル**（所有者 `user_id`、`name`）。写真との紐付けは **中間テーブルを持たず `memories.share_ids uuid[]`（配列）で多対多を表現**（tags と同じ簡素化方針）。`src/lib/shares.ts` の `addMemoriesToShare()` が各 memory の `share_ids` に追加する。
