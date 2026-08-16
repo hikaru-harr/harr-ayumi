@@ -1,0 +1,155 @@
+// AIタグ付け Edge Function
+//   memoryId を受け取り、その画像を OpenAI互換API(Vision) に渡してタグを生成し、
+//   memories.tags を更新する。プロバイダ(OpenRouter/Ollama/他)は環境変数で差し替え可能。
+//   service_role / AI_API_KEY はこの関数内(サーバー)のみで使用する。
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { encodeBase64 } from "https://deno.land/std@0.224.0/encoding/base64.ts";
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, content-type, apikey",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...CORS, "content-type": "application/json" },
+  });
+}
+
+function extToMime(key: string): string {
+  const ext = key.split(".").pop()?.toLowerCase();
+  if (ext === "png") return "image/png";
+  if (ext === "webp") return "image/webp";
+  if (ext === "gif") return "image/gif";
+  return "image/jpeg";
+}
+
+// AIの応答からタグ配列を取り出す（```json や前置きが混ざっても拾う）
+function parseTags(text: string): string[] {
+  const cleaned = text.replace(/```json/gi, "").replace(/```/g, "").trim();
+  const start = cleaned.indexOf("[");
+  const end = cleaned.lastIndexOf("]");
+  const slice = start >= 0 && end > start ? cleaned.slice(start, end + 1) : cleaned;
+  try {
+    const arr = JSON.parse(slice);
+    if (Array.isArray(arr)) {
+      return arr.map((t) => String(t).trim()).filter(Boolean).slice(0, 5);
+    }
+  } catch (_) {
+    // 失敗時は空
+  }
+  return [];
+}
+
+type PendingMem = { id: string; storage_key: string };
+
+// 1枚の画像にAIタグを付けてDBを更新する。付けたタグを返す（失敗時は例外）。
+async function tagOne(admin: any, mem: PendingMem): Promise<string[]> {
+  // 画像をStorageから取得して data URL(base64) に
+  const dl = await admin.storage.from("memories").download(mem.storage_key);
+  if (dl.error || !dl.data) {
+    throw new Error(`download_failed: ${dl.error?.message ?? "no data"}`);
+  }
+  const bytes = new Uint8Array(await dl.data.arrayBuffer());
+  const dataUrl = `data:${extToMime(mem.storage_key)};base64,${encodeBase64(bytes)}`;
+
+  // OpenAI互換API（プロバイダは環境変数で差し替え可能。ロックインしない）
+  const baseUrl = Deno.env.get("AI_BASE_URL") ?? "https://openrouter.ai/api/v1";
+  const apiKey = Deno.env.get("AI_API_KEY") ?? "";
+  const model = Deno.env.get("AI_MODEL") ?? "google/gemini-2.0-flash-001";
+
+  const res = await fetch(`${baseUrl}/chat/completions`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      model,
+      messages: [
+        {
+          role: "user",
+          content: [
+            {
+              type: "text",
+              text:
+                'この画像に写っているものや雰囲気を表す日本語のタグを最大5個、JSON配列だけで返してください。説明や前置きは不要です。例: ["旅行","海","夕日"]',
+            },
+            { type: "image_url", image_url: { url: dataUrl } },
+          ],
+        },
+      ],
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(`ai_error ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  }
+  const data = await res.json();
+  const text = data?.choices?.[0]?.message?.content ?? "[]";
+  const tags = parseTags(text);
+
+  const up = await admin.from("memories").update({ tags }).eq("id", mem.id);
+  if (up.error) throw new Error(`update_failed: ${up.error.message}`);
+  return tags;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+
+  try {
+    const body = await req.json().catch(() => ({}));
+    const memoryId: string | undefined = body?.memoryId;
+
+    const admin = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    );
+
+    // --- 単一指定モード（memoryId あり）---
+    if (memoryId) {
+      const { data: mem, error: memErr } = await admin
+        .from("memories")
+        .select("id, storage_key, type")
+        .eq("id", memoryId)
+        .maybeSingle();
+      if (memErr) return json({ error: "query_error", detail: memErr.message }, 500);
+      if (!mem) return json({ error: "not_found" }, 404);
+      if (mem.type !== "image") return json({ tags: [] }); // 動画は対象外
+      try {
+        const tags = await tagOne(admin, mem);
+        return json({ tags });
+      } catch (e) {
+        return json({ error: "tag_failed", detail: String(e) }, 502);
+      }
+    }
+
+    // --- バッチモード（memoryId なし）: 未処理(tags空 & image)を最大N件 ---
+    const limit = Number(Deno.env.get("TAG_BATCH_LIMIT") ?? "5");
+    const { data: pending, error: pErr } = await admin
+      .from("memories")
+      .select("id, storage_key")
+      .eq("type", "image")
+      .eq("tags", "{}") // 空配列 = 未タグ
+      .limit(limit);
+    if (pErr) return json({ error: "query_error", detail: pErr.message }, 500);
+
+    const targets = pending ?? [];
+    // 1件ずつ順に処理（1件が失敗しても残りは続行）
+    const results: { id: string; ok: boolean; tags?: string[]; error?: string }[] = [];
+    for (const mem of targets) {
+      try {
+        const tags = await tagOne(admin, mem);
+        results.push({ id: mem.id, ok: true, tags });
+      } catch (e) {
+        results.push({ id: mem.id, ok: false, error: String(e) });
+      }
+    }
+    const done = results.filter((r) => r.ok).length;
+    // remaining: この limit で拾いきれず未処理が残っている可能性（=再度叩けば続く）
+    return json({ processed: targets.length, done, remaining: targets.length === limit, results });
+  } catch (e) {
+    return json({ error: "server_error", detail: String(e) }, 500);
+  }
+});
