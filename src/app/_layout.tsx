@@ -1,12 +1,11 @@
 import { useEffect, useState } from "react";
-import { Stack, router } from "expo-router";
-import { Pressable, Text } from "react-native";
+import { Stack } from "expo-router";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 
-// ディープリンク/リロードで photo に直接入っても index をアンカーにして戻れるようにする
+// ディープリンク/リロードで詳細に直接入っても (tabs) をアンカーにして戻れるようにする
 export const unstable_settings = {
-  initialRouteName: "index",
+  initialRouteName: "(tabs)",
 };
 
 export default function RootLayout() {
@@ -30,33 +29,13 @@ export default function RootLayout() {
 
   return (
     <Stack screenOptions={{ headerTitleAlign: "center" }}>
-      {/* ログイン済みのみアクセス可能 */}
+      {/* ログイン済みのみアクセス可能。主要ナビは (tabs) の下部タブに集約 */}
       <Stack.Protected guard={!!session}>
-        <Stack.Screen
-          name="index"
-          options={{
-            title: "タイムライン",
-            headerLeft: () => (
-              <Pressable onPress={() => router.push("/shares")} hitSlop={8}>
-                <Text style={{ color: "#208AEF", fontSize: 15 }}>共有</Text>
-              </Pressable>
-            ),
-            headerRight: () => (
-              <Pressable onPress={() => supabase.auth.signOut()} hitSlop={8}>
-                <Text style={{ color: "#208AEF", fontSize: 15 }}>
-                  ログアウト
-                </Text>
-              </Pressable>
-            ),
-          }}
-        />
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        {/* 詳細はタブ外のフルスクリーンでプッシュ（タブバー無し） */}
         <Stack.Screen
           name="photo"
           options={{ title: "写真", headerBackTitle: "戻る" }}
-        />
-        <Stack.Screen
-          name="shares"
-          options={{ title: "共有", headerBackTitle: "戻る" }}
         />
         <Stack.Screen
           name="shares/[id]"

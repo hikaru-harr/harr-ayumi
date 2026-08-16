@@ -64,7 +64,8 @@ npx supabase functions deploy tag  # 単一関数を本番へデプロイ（shar
 - **AIタグ付け（`functions/tag`）はフロント接続済み**。`uploadMemory()` 自体は `tags: []` で insert し、`src/app/index.tsx` の `runUpload()` が**アップロード成功ごと**に、得られた本物IDと**縮小した画像**を `enqueueTagging(id, image)`（`src/lib/memories.ts`）へ渡す。画像は `makeTagImage()`（`expo-image-manipulator` で長辺~1024pxのJPEG base64）で作る＝**原本はStorageに保存しつつ、タグ付けには縮小版をインラインで送る**（フル解像度=数MBを関数に渡すとローカル edge-runtime のワーカーがメモリ上限で落ちるため）。`enqueueTagging` は**クライアント側の順次キュー**（`Promise` チェーン）で `tag` を単一モードで呼ぶ（UI はブロックしない・1件失敗でも連鎖は止めない）。`tag` 単一モードは即 `202` を返しAI処理はサーバ側バックグラウンドで走るため、invoke 自体はすぐ完了する。動画は対象外。生成後のタグは**写真詳細画面（`src/app/photo.tsx`）の右下ボタン**から確認・編集・削除・追加できる（`getMemoryTags()` で取得、`updateMemoryTags()` で保存＝trim・空・重複を除去）。**署名付きURLは1時間で失効**するため、詳細画面は params の URL を信じず `getMemoryMedia(id)` で fresh な署名URLを取り直す（リロード/ディープリンク対策。動画は `player.replaceAsync` で差し替え）。アップロード直後の写真も `uploadMemory()` が返す本物IDへ差し替え済み（`index.tsx`）なので詳細のタグ取得は効く。ただしタグ付け自体は非同期なので、付与が終わるまでは詳細のタグが空のこともある。
 
 ### 認証とルーティング
-- `src/app/_layout.tsx` が `supabase.auth` のセッションを購読し、`<Stack.Protected guard={!!session}>` でルートを出し分ける（expo-router の宣言的ガード）。ログイン済み → `index`/`photo`、未ログイン → `login`。**画面の保護はこのガードで行い、各画面内で個別にリダイレクトしない**。
+- `src/app/_layout.tsx` が `supabase.auth` のセッションを購読し、`<Stack.Protected guard={!!session}>` でルートを出し分ける（expo-router の宣言的ガード）。ログイン済み → `(tabs)`/`photo`/`shares/[id]`、未ログイン → `login`。**画面の保護はこのガードで行い、各画面内で個別にリダイレクトしない**。
+- **主要ナビは下部タブ**（`src/app/(tabs)/_layout.tsx` の `<Tabs>`）: `index`（タイムライン）/ `favorites`（お気に入り）/ `shares`（共有一覧）/ `settings`（ログアウト等）。**詳細系（`photo`・`shares/[id]`）はタブ外**でルート Stack にプッシュ＝タブバー無しのフルスクリーン。
 - `src/lib/supabase.ts` … Supabase クライアント。セッションは AsyncStorage に永続化（`detectSessionInUrl:false` でモバイル向け）。
 
 ### データモデル（実装済みスキーマ — README のたたき台から確定）
@@ -89,7 +90,7 @@ npx supabase functions deploy tag  # 単一関数を本番へデプロイ（shar
 
 
 
-- **ルーティング**: expo-router のファイルベースルーティング。画面は `src/app/` 配下（Expo デフォルトの `app/` ではなく `src/app/`）。`index.tsx` がホーム、`_layout.tsx` がルートレイアウト。
+- **ルーティング**: expo-router のファイルベースルーティング。画面は `src/app/` 配下（Expo デフォルトの `app/` ではなく `src/app/`）。`_layout.tsx` がルート Stack、`(tabs)/` が下部タブ群（`(tabs)/index.tsx` がタイムライン=ホーム）。`(tabs)` はURL上は透過（`/`, `/favorites`, `/shares`, `/settings`）。`お気に入り一覧は listFavorites()、詳細への遷移は /photo に { id, type } を渡す（署名URLは詳細側で都度取得）。
 - **パスエイリアス**（`tsconfig.json`）: `@/*` → `src/*`、`@/assets/*` → `assets/*`。相対パスより優先して使う。
 - **実験的機能が有効**（`app.json`）: `typedRoutes`（ルートの型安全）、`reactCompiler`（React Compiler による自動メモ化 — 手動の `useMemo`/`useCallback` は原則不要）。
 - **TypeScript strict** 有効。

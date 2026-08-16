@@ -179,6 +179,36 @@ export type MemoryItem = {
   takenAt: number; // epoch ms
 };
 
+// memories 行に署名付きURLを付けて MemoryItem[] にする（listMemories/listFavorites 共通）
+async function toItems(
+  rows:
+    | {
+        id: string;
+        type: string;
+        storage_key: string;
+        original_name: string | null;
+        taken_at: string;
+      }[]
+    | null,
+): Promise<MemoryItem[]> {
+  if (!rows || rows.length === 0) return [];
+  const keys = rows.map((m) => m.storage_key);
+  const signed = await supabase.storage
+    .from("memories")
+    .createSignedUrls(keys, 3600); // 1時間有効
+  if (signed.error) throw signed.error;
+  const urlByKey = new Map(
+    (signed.data ?? []).map((s) => [s.path, s.signedUrl]),
+  );
+  return rows.map((m) => ({
+    id: m.id,
+    uri: urlByKey.get(m.storage_key) ?? "",
+    type: m.type === "video" ? "video" : "image",
+    originalName: m.original_name,
+    takenAt: new Date(m.taken_at).getTime(),
+  }));
+}
+
 // 自分の memories を取得し、各メディアの署名付きURLを付けて返す（新しい順）
 export async function listMemories(): Promise<MemoryItem[]> {
   const { data, error } = await supabase
@@ -186,25 +216,18 @@ export async function listMemories(): Promise<MemoryItem[]> {
     .select("id, type, storage_key, original_name, taken_at")
     .order("taken_at", { ascending: false });
   if (error) throw error;
-  if (!data || data.length === 0) return [];
+  return toItems(data);
+}
 
-  const keys = data.map((m) => m.storage_key);
-  const signed = await supabase.storage
+// お気に入り（is_favorite=true）のみを新しい順で取得
+export async function listFavorites(): Promise<MemoryItem[]> {
+  const { data, error } = await supabase
     .from("memories")
-    .createSignedUrls(keys, 3600); // 1時間有効
-  if (signed.error) throw signed.error;
-
-  const urlByKey = new Map(
-    (signed.data ?? []).map((s) => [s.path, s.signedUrl]),
-  );
-
-  return data.map((m) => ({
-    id: m.id,
-    uri: urlByKey.get(m.storage_key) ?? "",
-    type: m.type === "video" ? "video" : "image",
-    originalName: m.original_name,
-    takenAt: new Date(m.taken_at).getTime(),
-  }));
+    .select("id, type, storage_key, original_name, taken_at")
+    .eq("is_favorite", true)
+    .order("taken_at", { ascending: false });
+  if (error) throw error;
+  return toItems(data);
 }
 
 // uri のファイル内容の SHA-256（重複チェック用）
