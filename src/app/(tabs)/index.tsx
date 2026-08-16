@@ -517,7 +517,7 @@ const styles = StyleSheet.create({
   fab: {
     position: "absolute",
     right: 24,
-    bottom: 32,
+    bottom: 92, // フローティングタブバー(bottom16+高さ60)の上に出す
     width: 56,
     height: 56,
     borderRadius: 28,
