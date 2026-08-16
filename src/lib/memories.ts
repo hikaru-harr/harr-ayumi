@@ -68,6 +68,39 @@ export async function runTagging(): Promise<void> {
   }
 }
 
+// 指定 memory の現在のタグを取得（詳細画面で表示・編集の元にする）
+export async function getMemoryTags(id: string): Promise<string[]> {
+  const { data, error } = await supabase
+    .from("memories")
+    .select("tags")
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw error;
+  return data?.tags ?? [];
+}
+
+// タグ列を保存する（前後空白除去・空文字/重複を除いてから更新）。RLSで自分の行のみ可
+export async function updateMemoryTags(
+  id: string,
+  tags: string[],
+): Promise<string[]> {
+  const seen = new Set<string>();
+  const cleaned: string[] = [];
+  for (const t of tags) {
+    const v = t.trim();
+    if (v && !seen.has(v)) {
+      seen.add(v);
+      cleaned.push(v);
+    }
+  }
+  const { error } = await supabase
+    .from("memories")
+    .update({ tags: cleaned })
+    .eq("id", id);
+  if (error) throw error;
+  return cleaned;
+}
+
 export type MemoryItem = {
   id: string;
   uri: string; // 署名付きURL（private バケットの一時閲覧URL）

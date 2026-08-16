@@ -229,7 +229,7 @@ export default function Index() {
                   }
                   router.push({
                     pathname: "/photo",
-                    params: { uri: p.uri, type: p.type },
+                    params: { id: p.id, uri: p.uri, type: p.type },
                   });
                 }}
                 style={[styles.cell, { width: cellSize, height: cellSize }]}
