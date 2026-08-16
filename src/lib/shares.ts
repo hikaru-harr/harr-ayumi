@@ -1,27 +1,10 @@
 import { supabase } from "@/lib/supabase";
+import { toShare, type Share } from "@/lib/share-mappers";
 
-export type Share = {
-  id: string;
-  name: string;
-  createdAt: number; // epoch ms
-  shareToken: string | null;
-  expiresAt: number | null; // null = 無期限
-  hasPassword: boolean;
-};
+export type { Share };
 
 const SHARE_COLS =
   "id, name, created_at, share_token, expires_at, password_hash";
-
-function toShare(s: any): Share {
-  return {
-    id: s.id,
-    name: s.name,
-    createdAt: new Date(s.created_at).getTime(),
-    shareToken: s.share_token,
-    expiresAt: s.expires_at ? new Date(s.expires_at).getTime() : null,
-    hasPassword: s.password_hash != null,
-  };
-}
 
 // パスワードの SHA-256（16進）
 async function hashPassword(pw: string): Promise<string> {
