@@ -7,6 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## 最重要ルール
 
 - **コードを書く前に、必ず https://docs.expo.dev/versions/v57.0.0/ の該当バージョンのドキュメントを確認すること**（AGENTS.md の指示）。Expo は SDK ごとに API が変わるため、記憶や旧バージョンの知識で書かない。
+- **アーキテクチャ・データモデル・コマンド・環境変数・主要な機能フローに影響する実装をしたら、同じ作業内で該当箇所の CLAUDE.md を更新すること**。ドキュメントとコードを乖離させない（軽微なUI調整やスタイル変更は対象外）。
 
 ## コマンド
 
@@ -18,6 +19,8 @@ npm run android        # expo start --android
 npm run web            # expo start --web
 npm run lint           # expo lint（ESLint）
 npx tsc --noEmit       # 型チェック（tsconfig は strict）
+npm test               # Vitest（純粋関数のユニットテストを1回実行）
+npm run test:watch     # Vitest（監視モード）
 ```
 
 Supabase ローカル環境（`supabase/` に config・migration あり。CLI は devDependencies 同梱）:
@@ -32,7 +35,7 @@ npx supabase functions serve       # Edge Function をローカル起動（supab
 npx supabase functions deploy tag  # 単一関数を本番へデプロイ（share も同様）
 ```
 
-- テストランナーは未導入（テストコマンドなし）。
+- **テストは Vitest**（`vitest.config.mts`、node 環境、`src/**/*.test.ts` を対象、`@`→`src` エイリアス）。**純粋関数のみを対象**にする方針: 画面やクライアントに埋まったロジックを Supabase 非依存の単一モジュール（`src/lib/timeline.ts`・`src/lib/media.ts`）へ切り出してテストする。Supabase 依存の関数（`uploadMemory`/`listMemories` 等）はモックが要るため現状は対象外。テストはソースと同階層に `*.test.ts` で置く。
 
 ## アーキテクチャ
 
@@ -47,7 +50,7 @@ npx supabase functions deploy tag  # 単一関数を本番へデプロイ（shar
 - **メディア実体はまだ R2 ではなく、private な Supabase Storage バケット `memories`**。README の「初期はStorageのみで始め、伸びたらR2へ移す」段階にいる。**未導入は R2 のみ**（Edge Function・署名付きURLは導入済み。後述の「Edge Functions」参照）。
 - **`src/lib/memories.ts` の `uploadMemory()` が実アップロードの本命であり、将来 R2 へ差し替える単一地点**。ここは Storage へ直接 `upload` → `memories` テーブルへ `insert`（失敗時はアップロード済みファイルを掃除）する。
 - **タイムライン画面（`src/app/index.tsx`）は `uploadMemory()`・`listMemories()` に実接続済み**（実アップロード・実データ表示は動く）。残る `setTimeout` は通知の自動消去用でアップロードとは無関係。
-- **AIタグ付け（`functions/tag`）はフロント接続済み**。`uploadMemory()` 自体は `tags: []` で insert し、`src/app/index.tsx` が全アップロード完了後に `runTagging()` を裏でキック（`Promise.allSettled(...).then(() => runTagging())`、結果は待たない）。`runTagging()` は `tag` をバッチモードで `remaining` が尽きるまで（安全上限20回）繰り返し呼ぶ。
+- **AIタグ付け（`functions/tag`）はフロント接続済み**。`uploadMemory()` 自体は `tags: []` で insert し、`src/app/index.tsx` が全アップロード完了後に `runTagging()` を裏でキック（`Promise.allSettled(...).then(() => runTagging())`、結果は待たない）。`runTagging()` は `tag` をバッチモードで `remaining` が尽きるまで（安全上限20回）繰り返し呼ぶ。生成後のタグは**写真詳細画面（`src/app/photo.tsx`）の右下ボタン**から確認・編集・削除・追加できる（`getMemoryTags()` で取得、`updateMemoryTags()` で保存＝trim・空・重複を除去）。タグ付けは非同期なので、アップロード直後の写真は仮ID（`${now}-${i}`）のままで詳細のタグ取得が空になる（再読込で本物IDになれば有効）— 差し替えは未対応。
 
 ### 認証とルーティング
 - `src/app/_layout.tsx` が `supabase.auth` のセッションを購読し、`<Stack.Protected guard={!!session}>` でルートを出し分ける（expo-router の宣言的ガード）。ログイン済み → `index`/`photo`、未ログイン → `login`。**画面の保護はこのガードで行い、各画面内で個別にリダイレクトしない**。
@@ -81,6 +84,8 @@ npx supabase functions deploy tag  # 単一関数を本番へデプロイ（shar
 - 想定ディレクトリ（README 記載、未作成のものを含む）: `src/components/`（共通コンポーネント）、`src/constants/`・`src/hooks/`（テーマ・フック）。
 
 ## 環境変数
+
+セットアップ時は `.env.example` と `supabase/functions/.env.example`（いずれもコミット済みのテンプレート）をコピーして値を埋める。
 
 `src/lib/supabase.ts` が以下を参照する（`EXPO_PUBLIC_` 接頭辞 = Expo がクライアントに埋め込む公開変数）。`.env` で管理:
 
