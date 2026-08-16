@@ -129,6 +129,11 @@ async function tagOne(admin: any, mem: PendingMem): Promise<string[]> {
   return merged;
 }
 
+// サーバ側の直列キュー。単一モードの背景タグ付けを「1枚ずつ」処理する
+// （遅いモデルに同時多発で投げない＝メモリ/負荷を抑える）。per_worker では
+// ワーカーが再利用されるため、同一ワーカーが捌く invoke 間でこの状態が効く。
+let tagChain: Promise<unknown> = Promise.resolve();
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
 
@@ -153,12 +158,15 @@ Deno.serve(async (req) => {
       if (mem.type !== "image") return json({ tags: [] }); // 動画は対象外
       // AI処理は時間がかかる(ローカルの遅いモデルで数十秒)。リクエストを長時間
       // 保持するとローカル Edge Runtime にワーカーを打ち切られる(546)ため、
-      // レスポンスは即返し、実処理はバックグラウンドタスクで行う。
-      const work = tagOne(admin, mem).catch((e) =>
-        console.error("tag bg failed:", memoryId, String(e)),
-      );
+      // レスポンスは即返し、実処理は背景で行う。さらに tagChain で直列化し
+      // 「前の1枚が終わってから次」を保証する。
+      const job = tagChain
+        .catch(() => {}) // 前段の失敗は無視して継続
+        .then(() => tagOne(admin, mem))
+        .catch((e) => console.error("tag bg failed:", memoryId, String(e)));
+      tagChain = job;
       // @ts-ignore Supabase Edge Runtime のグローバル（レスポンス後も処理を継続）
-      if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(work);
+      if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(job);
       return json({ queued: true }, 202);
     }
 
