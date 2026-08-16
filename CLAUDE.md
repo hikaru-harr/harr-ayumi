@@ -46,7 +46,7 @@ npx supabase functions serve       # Edge Function をローカル起動（supab
 npx supabase functions deploy tag  # 単一関数を本番へデプロイ（share も同様）
 ```
 
-- **テストは Vitest**（`vitest.config.mts`、node 環境、`src/**/*.test.ts` を対象、`@`→`src` エイリアス）。**純粋関数のみを対象**にする方針: 画面やクライアントに埋まったロジックを Supabase 非依存の単一モジュール（`src/lib/timeline.ts`・`src/lib/media.ts`・`src/lib/tags.ts`・`src/lib/share-mappers.ts`）へ切り出してテストする（`tags.ts` は TagSheet の編集操作＝追加/編集/削除、`share-mappers.ts` は共有の DB 行→`Share` 型の変換）。Supabase 依存の関数（`uploadMemory`/`listMemories` 等）はモックが要るため現状は対象外。テストはソースと同階層に `*.test.ts` で置く。
+- **テストは Vitest**（`vitest.config.mts`、node 環境、`src/**/*.test.ts` を対象、`@`→`src` エイリアス）。**純粋関数のみを対象**にする方針: 画面やクライアントに埋まったロジックを Supabase 非依存の単一モジュール（`src/lib/timeline.ts`・`src/lib/media.ts`・`src/lib/tags.ts`・`src/lib/share-mappers.ts`・`src/lib/search-history.ts`）へ切り出してテストする（`tags.ts` は TagSheet の編集操作、`share-mappers.ts` は共有の DB 行→`Share` 型の変換、`timeline.ts` は日付整形/グルーピング＋検索フィルタ、`search-history.ts` は検索履歴の追加/削除）。Supabase 依存の関数（`uploadMemory`/`listMemories` 等）はモックが要るため現状は対象外。テストはソースと同階層に `*.test.ts` で置く。
 
 ## アーキテクチャ
 
@@ -61,7 +61,7 @@ npx supabase functions deploy tag  # 単一関数を本番へデプロイ（shar
 - **メディア実体はまだ R2 ではなく、private な Supabase Storage バケット `memories`**。README の「初期はStorageのみで始め、伸びたらR2へ移す」段階にいる。**未導入は R2 のみ**（Edge Function・署名付きURLは導入済み。後述の「Edge Functions」参照）。
 - **`src/lib/memories.ts` の `uploadMemory()` が実アップロードの本命であり、将来 R2 へ差し替える単一地点**。ここは Storage へ直接 `upload` → `memories` テーブルへ `insert`（失敗時はアップロード済みファイルを掃除）する。
 - **タイムライン画面（`src/app/(tabs)/index.tsx`）は `uploadMemory()`・`listMemories()` に実接続済み**（実アップロード・実データ表示は動く）。残る `setTimeout` は通知の自動消去用でアップロードとは無関係。
-- **検索**: 専用の**検索タブ**（`src/app/(tabs)/search.tsx`）で `listMemories()` 全件を読み、**タグ＋ファイル名**を部分一致フィルタしてグリッド表示。`MemoryItem`/`Photo` は `tags` を保持し、絞り込みは純粋関数 `filterPhotos()`/`matchesQuery()`（`src/lib/timeline.ts`、クライアント側・個人規模前提）。メモ/コメント未実装なので現状の検索対象はタグとファイル名のみ。
+- **検索**: 専用の**検索タブ**（`src/app/(tabs)/search.tsx`）で `listMemories()` 全件を読み、**タグ＋ファイル名**を部分一致フィルタしてグリッド表示。**未入力時は「最近の検索」履歴**（AsyncStorage `ayumi.searchHistory`。純粋ロジックは `src/lib/search-history.ts` の `addRecent`/`removeRecent`）を表示し、タップで再検索。`MemoryItem`/`Photo` は `tags` を保持し、絞り込みは純粋関数 `filterPhotos()`/`matchesQuery()`（`src/lib/timeline.ts`、クライアント側・個人規模前提）。メモ/コメント未実装なので現状の検索対象はタグとファイル名のみ。
 - **AIタグ付け（`functions/tag`）はフロント接続済み**。`uploadMemory()` 自体は `tags: []` で insert し、`src/app/index.tsx` の `runUpload()` が**アップロード成功ごと**に、得られた本物IDと**縮小した画像**を `enqueueTagging(id, image)`（`src/lib/memories.ts`）へ渡す。画像は `makeTagImage()`（`expo-image-manipulator` で長辺~1024pxのJPEG base64）で作る＝**原本はStorageに保存しつつ、タグ付けには縮小版をインラインで送る**（フル解像度=数MBを関数に渡すとローカル edge-runtime のワーカーがメモリ上限で落ちるため）。`enqueueTagging` は**クライアント側の順次キュー**（`Promise` チェーン）で `tag` を単一モードで呼ぶ（UI はブロックしない・1件失敗でも連鎖は止めない）。`tag` 単一モードは即 `202` を返しAI処理はサーバ側バックグラウンドで走るため、invoke 自体はすぐ完了する。動画は対象外。生成後のタグは**写真詳細画面（`src/app/photo.tsx`）の右下ボタン**から確認・編集・削除・追加できる（`getMemoryTags()` で取得、`updateMemoryTags()` で保存＝trim・空・重複を除去）。**署名付きURLは1時間で失効**するため、詳細画面は params の URL を信じず `getMemoryMedia(id)` で fresh な署名URLを取り直す（リロード/ディープリンク対策。動画は `player.replaceAsync` で差し替え）。アップロード直後の写真も `uploadMemory()` が返す本物IDへ差し替え済み（`index.tsx`）なので詳細のタグ取得は効く。ただしタグ付け自体は非同期なので、付与が終わるまでは詳細のタグが空のこともある。
 
 ### 認証とルーティング

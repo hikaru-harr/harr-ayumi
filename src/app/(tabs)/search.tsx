@@ -4,12 +4,14 @@ import {
   Text,
   TextInput,
   SectionList,
+  ScrollView,
   Pressable,
   useWindowDimensions,
 } from "react-native";
 import { useState, useCallback } from "react";
 import { router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
 import { listMemories } from "@/lib/memories";
 import {
@@ -18,19 +20,22 @@ import {
   filterPhotos,
   type Photo,
 } from "@/lib/timeline";
+import { addRecent, removeRecent } from "@/lib/search-history";
 import { PhotoCell } from "@/components/PhotoCell";
 
 const GAP = 2;
+const HISTORY_KEY = "ayumi.searchHistory";
 
-// 検索タブ。全 memories を読み、タグ＋ファイル名の部分一致で絞り込んでグリッド表示。
+// 検索タブ。未入力時は「最近の検索」履歴、入力時はタグ＋ファイル名の絞り込み結果を表示。
 export default function Search() {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const cellSize = (width - GAP * (COLUMNS + 1)) / COLUMNS;
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [query, setQuery] = useState("");
+  const [history, setHistory] = useState<string[]>([]);
 
-  // タブに戻るたび最新化（タグ付けやアップロードで内容が変わるため）
+  // タブに戻るたび最新化（写真とタグ、履歴を読む）
   useFocusEffect(
     useCallback(() => {
       let active = true;
@@ -50,12 +55,27 @@ export default function Search() {
           );
         })
         .catch((e) => console.warn("listMemories failed:", e?.message ?? e));
+      AsyncStorage.getItem(HISTORY_KEY)
+        .then((raw) => {
+          if (active && raw) setHistory(JSON.parse(raw));
+        })
+        .catch(() => {});
       return () => {
         active = false;
       };
     }, []),
   );
 
+  const persist = (next: string[]) => {
+    setHistory(next);
+    AsyncStorage.setItem(HISTORY_KEY, JSON.stringify(next)).catch(() => {});
+  };
+
+  const commitSearch = () => {
+    if (query.trim()) persist(addRecent(history, query));
+  };
+
+  const showHistory = !query.trim();
   const sections = buildSections(filterPhotos(photos, query));
 
   return (
@@ -65,6 +85,7 @@ export default function Search() {
         <TextInput
           value={query}
           onChangeText={setQuery}
+          onSubmitEditing={commitSearch}
           placeholder="タグ・ファイル名で検索"
           placeholderTextColor="#999"
           style={styles.searchInput}
@@ -78,53 +99,83 @@ export default function Search() {
         )}
       </View>
 
-      <SectionList
-        sections={sections}
-        keyExtractor={(row) => row.map((p) => p.id).join("-")}
-        contentContainerStyle={styles.grid}
-        stickySectionHeadersEnabled
-        keyboardShouldPersistTaps="handled"
-        ListEmptyComponent={
-          <View style={styles.emptyBox}>
-            <Ionicons
-              name={query.trim() ? "sad-outline" : "search-outline"}
-              size={40}
-              color="#ccc"
-            />
-            <Text style={styles.empty}>
-              {query.trim()
-                ? "一致する写真がありません"
-                : "タグやファイル名で検索"}
-            </Text>
-          </View>
-        }
-        renderSectionHeader={({ section }) => (
-          <View style={styles.sectionHeader} pointerEvents="none">
-            <Text style={styles.sectionHeaderText}>{section.title}</Text>
-          </View>
-        )}
-        renderItem={({ item: row }) => (
-          <View style={styles.rowContainer}>
-            {row.map((p) => (
-              <PhotoCell
-                key={p.id}
-                photo={p}
-                size={cellSize}
-                selecting={false}
-                selected={false}
-                onPress={() =>
-                  router.push({
-                    pathname: "/photo",
-                    params: { id: p.id, type: p.type },
-                  })
-                }
-                onLongPress={() => {}}
-                onRetry={() => {}}
-              />
-            ))}
-          </View>
-        )}
-      />
+      {showHistory ? (
+        <ScrollView keyboardShouldPersistTaps="handled">
+          {history.length === 0 ? (
+            <View style={styles.emptyBox}>
+              <Ionicons name="search-outline" size={40} color="#ccc" />
+              <Text style={styles.empty}>タグやファイル名で検索</Text>
+            </View>
+          ) : (
+            <>
+              <View style={styles.historyHead}>
+                <Text style={styles.historyTitle}>最近の検索</Text>
+                <Pressable onPress={() => persist([])} hitSlop={8}>
+                  <Text style={styles.clearAll}>すべて消去</Text>
+                </Pressable>
+              </View>
+              {history.map((term) => (
+                <View key={term} style={styles.historyRow}>
+                  <Pressable
+                    style={styles.historyTermBtn}
+                    onPress={() => setQuery(term)}
+                  >
+                    <Ionicons name="time-outline" size={18} color="#888" />
+                    <Text style={styles.historyTerm}>{term}</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => persist(removeRecent(history, term))}
+                    hitSlop={8}
+                  >
+                    <Ionicons name="close" size={18} color="#bbb" />
+                  </Pressable>
+                </View>
+              ))}
+            </>
+          )}
+        </ScrollView>
+      ) : (
+        <SectionList
+          sections={sections}
+          keyExtractor={(row) => row.map((p) => p.id).join("-")}
+          contentContainerStyle={styles.grid}
+          stickySectionHeadersEnabled
+          keyboardShouldPersistTaps="handled"
+          ListEmptyComponent={
+            <View style={styles.emptyBox}>
+              <Ionicons name="sad-outline" size={40} color="#ccc" />
+              <Text style={styles.empty}>一致する写真がありません</Text>
+            </View>
+          }
+          renderSectionHeader={({ section }) => (
+            <View style={styles.sectionHeader} pointerEvents="none">
+              <Text style={styles.sectionHeaderText}>{section.title}</Text>
+            </View>
+          )}
+          renderItem={({ item: row }) => (
+            <View style={styles.rowContainer}>
+              {row.map((p) => (
+                <PhotoCell
+                  key={p.id}
+                  photo={p}
+                  size={cellSize}
+                  selecting={false}
+                  selected={false}
+                  onPress={() => {
+                    commitSearch();
+                    router.push({
+                      pathname: "/photo",
+                      params: { id: p.id, type: p.type },
+                    });
+                  }}
+                  onLongPress={() => {}}
+                  onRetry={() => {}}
+                />
+              ))}
+            </View>
+          )}
+        />
+      )}
     </View>
   );
 }
@@ -138,7 +189,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 8,
     marginHorizontal: 12,
-    marginTop: 8,
     marginBottom: 4,
     paddingHorizontal: 12,
     height: 40,
@@ -184,5 +234,39 @@ const styles = StyleSheet.create({
     textAlign: "center",
     color: "#999",
     fontSize: 14,
+  },
+  historyHead: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 4,
+  },
+  historyTitle: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#666",
+  },
+  clearAll: {
+    fontSize: 13,
+    color: "#208AEF",
+  },
+  historyRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+  },
+  historyTermBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 12,
+  },
+  historyTerm: {
+    fontSize: 15,
+    color: "#222",
   },
 });
