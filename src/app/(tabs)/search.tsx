@@ -25,6 +25,9 @@ import { PhotoCell } from "@/components/PhotoCell";
 
 const GAP = 2;
 const HISTORY_KEY = "ayumi.searchHistory";
+// Web(React Native Web)のTextInputに付くブラウザ既定のフォーカスアウトラインを消す。
+// RN の型に無い web 専用プロパティのため any でキャストして渡す。
+const NO_OUTLINE: Record<string, string> = { outlineStyle: "none" };
 
 // 検索タブ。未入力時は「最近の検索」履歴、入力時はタグ＋ファイル名の絞り込み結果を表示。
 export default function Search() {
@@ -101,7 +104,7 @@ export default function Search() {
           onBlur={() => setFocused(false)}
           placeholder="タグ・ファイル名で検索"
           placeholderTextColor="#999"
-          style={styles.searchInput}
+          style={[styles.searchInput, NO_OUTLINE]}
           returnKeyType="search"
           autoCorrect={false}
         />
