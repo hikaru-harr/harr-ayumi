@@ -101,6 +101,29 @@ export async function updateMemoryTags(
   return cleaned;
 }
 
+// 選んだ memories を削除する（Storage 実体 → DB 行 の順）。RLSで自分の行のみ。
+// 共有への紐付けは memories.share_ids が行に載るため、行削除で自動的に解消される。
+export async function deleteMemories(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+
+  // 実体削除のため storage_key を集める（存在チェックも兼ねる）
+  const { data, error } = await supabase
+    .from("memories")
+    .select("storage_key")
+    .in("id", ids);
+  if (error) throw error;
+
+  const keys = (data ?? []).map((m) => m.storage_key);
+  if (keys.length > 0) {
+    // 実体削除は best-effort（失敗しても行削除は進める＝ユーザーの意図を優先）
+    const rm = await supabase.storage.from("memories").remove(keys);
+    if (rm.error) console.warn("storage remove failed:", rm.error.message);
+  }
+
+  const del = await supabase.from("memories").delete().in("id", ids);
+  if (del.error) throw del.error;
+}
+
 export type MemoryItem = {
   id: string;
   uri: string; // 署名付きURL（private バケットの一時閲覧URL）

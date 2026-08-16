@@ -19,6 +19,7 @@ import {
   hashOfUri,
   existingHashes,
   runTagging,
+  deleteMemories,
 } from "@/lib/memories";
 import { listShares, addMemoriesToShare, type Share } from "@/lib/shares";
 import {
@@ -40,6 +41,12 @@ export default function Index() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [shares, setShares] = useState<Share[]>([]);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<{
+    deletable: string[];
+    skipped: number;
+  } | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const sections = buildSections(photos);
 
   // 起動時に保存済みの memories を読み込んで表示（リロードしても残る）
@@ -174,6 +181,46 @@ export default function Index() {
       notify(`${ids.length}件を共有に追加しました`);
     } catch (e: any) {
       console.warn("addMemoriesToShare failed:", e?.message ?? e);
+    }
+  };
+
+  // 削除の確認を開く（Alert は web で無効なため、アプリ内モーダルで確認する）
+  const requestDelete = () => {
+    // 仮ID（アップロード直後の ${now}-${i}）は DB を消せないので UUID のみ対象
+    const uuidRe =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const all = [...selectedIds];
+    const deletable = all.filter((id) => uuidRe.test(id));
+    const skipped = all.length - deletable.length;
+    if (deletable.length === 0) {
+      notify("アップロード直後の項目は再読込後に削除できます");
+      return;
+    }
+    setPendingDelete({ deletable, skipped });
+    setConfirmOpen(true);
+  };
+
+  const confirmDelete = async () => {
+    if (!pendingDelete) return;
+    const { deletable, skipped } = pendingDelete;
+    setDeleting(true);
+    try {
+      await deleteMemories(deletable);
+      const del = new Set(deletable);
+      setPhotos((prev) => prev.filter((p) => !del.has(p.id)));
+      setConfirmOpen(false);
+      setPendingDelete(null);
+      exitSelect();
+      notify(
+        skipped > 0
+          ? `${deletable.length}件を削除しました（${skipped}件は再読込後に削除できます）`
+          : `${deletable.length}件を削除しました`,
+      );
+    } catch (e: any) {
+      console.warn("deleteMemories failed:", e?.message ?? e);
+      notify("削除に失敗しました");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -321,10 +368,24 @@ export default function Index() {
                 共有に追加
               </Text>
             </Pressable>
-            {/* 削除は将来対応（今回はボタンのみ・無効） */}
-            <Pressable disabled style={styles.actionItem} hitSlop={8}>
-              <Ionicons name="trash" size={24} color="#ccc" />
-              <Text style={[styles.actionLabel, styles.actionLabelDisabled]}>
+            <Pressable
+              onPress={requestDelete}
+              disabled={selectedIds.size === 0}
+              style={styles.actionItem}
+              hitSlop={8}
+            >
+              <Ionicons
+                name="trash"
+                size={24}
+                color={selectedIds.size === 0 ? "#bbb" : "#E5484D"}
+              />
+              <Text
+                style={[
+                  styles.actionLabel,
+                  styles.actionLabelDanger,
+                  selectedIds.size === 0 && styles.actionLabelDisabled,
+                ]}
+              >
                 削除
               </Text>
             </Pressable>
@@ -362,6 +423,40 @@ export default function Index() {
           </View>
         </Pressable>
       </Modal>
+
+      {/* 削除の確認（Alert は web で無効なためモーダルで代替） */}
+      <Modal
+        visible={confirmOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => !deleting && setConfirmOpen(false)}
+      >
+        <View style={styles.confirmBackdrop}>
+          <View style={styles.confirmBox}>
+            <Text style={styles.confirmTitle}>削除</Text>
+            <Text style={styles.confirmMsg}>
+              {pendingDelete?.deletable.length ?? 0}
+              件を削除しますか？この操作は取り消せません。
+            </Text>
+            <View style={styles.confirmRow}>
+              <Pressable
+                onPress={() => setConfirmOpen(false)}
+                disabled={deleting}
+                hitSlop={8}
+              >
+                <Text style={styles.confirmCancel}>キャンセル</Text>
+              </Pressable>
+              <Pressable onPress={confirmDelete} disabled={deleting} hitSlop={8}>
+                {deleting ? (
+                  <ActivityIndicator color="#E5484D" />
+                ) : (
+                  <Text style={styles.confirmDelete}>削除</Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -375,6 +470,47 @@ const styles = StyleSheet.create({
   },
   gridSelecting: {
     paddingBottom: 120, // 下部アクションカードに最後の行が隠れないよう余白
+  },
+  confirmBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.4)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 32,
+  },
+  confirmBox: {
+    width: "100%",
+    maxWidth: 340,
+    backgroundColor: "#fff",
+    borderRadius: 14,
+    padding: 20,
+  },
+  confirmTitle: {
+    fontSize: 16,
+    fontWeight: "700",
+    marginBottom: 8,
+  },
+  confirmMsg: {
+    fontSize: 14,
+    color: "#444",
+    lineHeight: 20,
+    marginBottom: 20,
+  },
+  confirmRow: {
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    alignItems: "center",
+    gap: 24,
+  },
+  confirmCancel: {
+    color: "#888",
+    fontSize: 15,
+    fontWeight: "600",
+  },
+  confirmDelete: {
+    color: "#E5484D",
+    fontSize: 15,
+    fontWeight: "700",
   },
   rowContainer: {
     flexDirection: "row",
@@ -515,6 +651,9 @@ const styles = StyleSheet.create({
     color: "#208AEF",
     fontSize: 12,
     fontWeight: "600",
+  },
+  actionLabelDanger: {
+    color: "#E5484D",
   },
   actionLabelDisabled: {
     color: "#bbb",
