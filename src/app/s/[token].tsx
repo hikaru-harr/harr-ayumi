@@ -72,24 +72,28 @@ export default function PublicShare() {
   const [selecting, setSelecting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
+  // fetch 結果を state に反映する（effect/イベントの両方から使う）
+  const applyResult = (r: Awaited<ReturnType<typeof fetchPublicShare>>) => {
+    if (r.ok) {
+      setNeedPassword(false);
+      setState({ loading: false, name: r.name, items: r.items });
+    } else if (
+      r.error === "password_required" ||
+      r.error === "wrong_password"
+    ) {
+      setNeedPassword(true);
+      setPwError(r.error === "wrong_password");
+      setState({ loading: false });
+    } else {
+      setState({ loading: false, error: r.error });
+    }
+  };
+
+  // パスワード送信など（イベントハンドラなので同期 setState でよい）
   const load = (pw?: string) => {
     setState({ loading: true });
     fetchPublicShare(token, pw)
-      .then((r) => {
-        if (r.ok) {
-          setNeedPassword(false);
-          setState({ loading: false, name: r.name, items: r.items });
-        } else if (
-          r.error === "password_required" ||
-          r.error === "wrong_password"
-        ) {
-          setNeedPassword(true);
-          setPwError(r.error === "wrong_password");
-          setState({ loading: false });
-        } else {
-          setState({ loading: false, error: r.error });
-        }
-      })
+      .then(applyResult)
       .catch(() => setState({ loading: false, error: "network" }));
   };
 
@@ -131,9 +135,21 @@ export default function PublicShare() {
     exitSelect();
   };
 
+  // マウント/トークン変更で読み込む。effect 内で同期 setState しないよう、
+  // 初期 state(loading:true) のまま fetch し、結果は非同期の .then で反映する。
   useEffect(() => {
-    if (token) load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!token) return;
+    let active = true;
+    fetchPublicShare(token)
+      .then((r) => {
+        if (active) applyResult(r);
+      })
+      .catch(() => {
+        if (active) setState({ loading: false, error: "network" });
+      });
+    return () => {
+      active = false;
+    };
   }, [token]);
 
   if (state.loading) {
