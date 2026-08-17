@@ -8,6 +8,7 @@ import {
   StyleSheet,
 } from "react-native";
 import { Stack, router, useLocalSearchParams } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { listShareMemories, type MemoryItem } from "@/lib/memories";
 import {
@@ -33,6 +34,7 @@ function origin(): string {
 
 export default function ShareDetail() {
   const { id, name } = useLocalSearchParams<{ id: string; name?: string }>();
+  const insets = useSafeAreaInsets();
 
   const [items, setItems] = useState<MemoryItem[]>([]);
   const [share, setShare] = useState<Share | null>(null);
@@ -107,9 +109,9 @@ export default function ShareDetail() {
       ? "無期限"
       : `${new Date(share.expiresAt).toLocaleDateString()} まで有効`;
 
-  const header = (
-    <View style={styles.linkSection}>
-      <Text style={styles.linkTitle}>共有リンク</Text>
+  // 共有リンクの操作は画面下部の固定バーに集約（下端に届きやすく）
+  const bottomBar = (
+    <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 12 }]}>
       {shareUrl ? (
         <>
           <View style={styles.metaRow}>
@@ -127,8 +129,8 @@ export default function ShareDetail() {
             <Pressable onPress={openModal} style={styles.btnOutline}>
               <Text style={styles.btnOutlineText}>設定を変更</Text>
             </Pressable>
-            <Pressable onPress={copyUrl} style={styles.btn}>
-              <Text style={styles.btnText}>コピー</Text>
+            <Pressable onPress={copyUrl} style={styles.btnFlex}>
+              <Text style={styles.btnText}>リンクをコピー</Text>
             </Pressable>
           </View>
         </>
@@ -157,11 +159,11 @@ export default function ShareDetail() {
         onRemovedFromShare={(ids) =>
           setItems((prev) => prev.filter((m) => !ids.includes(m.id)))
         }
-        headerComponent={header}
         emptyComponent={
           <Text style={styles.empty}>この共有にはまだ写真がありません</Text>
         }
       />
+      {bottomBar}
 
       <Modal
         visible={modalOpen}
@@ -236,13 +238,25 @@ export default function ShareDetail() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   empty: { textAlign: "center", marginTop: 24, color: "#888" },
-  linkSection: {
-    padding: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: "#eee",
+  // 画面下部に固定する共有リンクの操作バー
+  bottomBar: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "#fff",
+    borderTopWidth: 1,
+    borderTopColor: "#eee",
+    paddingHorizontal: 16,
+    paddingTop: 12,
     gap: 10,
+    // 上向きの影で浮かせる
+    shadowColor: "#000",
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: -2 },
+    elevation: 8,
   },
-  linkTitle: { fontSize: 15, fontWeight: "700" },
   meta: { fontSize: 12, color: "#888" },
   unpublishBtn: {
     alignItems: "center",
@@ -273,8 +287,17 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
   },
   metaLock: { flexDirection: "row", alignItems: "center", gap: 2 },
-  btnRow: { flexDirection: "row", gap: 8 },
+  btnRow: { flexDirection: "row", gap: 8, alignItems: "center" },
   btn: {
+    backgroundColor: "#208AEF",
+    borderRadius: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    alignItems: "center",
+  },
+  // コピーは横幅を広めに（設定を変更の右で伸ばす）
+  btnFlex: {
+    flex: 1,
     backgroundColor: "#208AEF",
     borderRadius: 8,
     paddingVertical: 10,
