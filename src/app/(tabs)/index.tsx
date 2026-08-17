@@ -154,6 +154,7 @@ export default function Index() {
           setPhotos((prev) => prev.filter((p) => !ids.includes(p.id)))
         }
         onSelectingChange={setSelecting}
+        showMonthBar
         emptyComponent={
           <Text style={styles.empty}>右下の＋から思い出を追加できます</Text>
         }

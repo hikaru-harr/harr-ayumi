@@ -4,11 +4,12 @@ import {
   Pressable,
   Text,
   SectionList,
+  ScrollView,
   ActivityIndicator,
   Modal,
   useWindowDimensions,
 } from "react-native";
-import { useState, type ReactElement } from "react";
+import { useState, useRef, type ReactElement } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { deleteMemories } from "@/lib/memories";
 import {
@@ -23,6 +24,8 @@ import { PhotoCell } from "@/components/PhotoCell";
 const GAP = 2;
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// 月バーの現在月判定用（VirtualizedList は identity 不変が必要なのでモジュール定数）
+const VIEW_CONFIG = { itemVisiblePercentThreshold: 10 };
 
 type Props = {
   photos: Photo[];
@@ -35,6 +38,8 @@ type Props = {
   // shareId を渡すと「共有詳細モード」：下部アクションは「共有から外す」1つになる
   shareId?: string;
   onRemovedFromShare?: (ids: string[]) => void; // 外した後、親のデータから除く
+  // true で上部に横スクロールの月バー（タップでジャンプ）＋スクロール中の中央月ピル
+  showMonthBar?: boolean;
 };
 
 // 長押しで選択モードに入り、下部メニューから共有/削除できるグリッド。
@@ -49,9 +54,42 @@ export function SelectablePhotoGrid({
   headerComponent,
   shareId,
   onRemovedFromShare,
+  showMonthBar,
 }: Props) {
   const { width } = useWindowDimensions();
   const cellSize = (width - GAP * (COLUMNS + 1)) / COLUMNS;
+
+  // 月バー用：SectionList への参照・現在月・スクロール中フラグ
+  const listRef = useRef<SectionList<Photo[]>>(null);
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [activeMonth, setActiveMonth] = useState("");
+  const [scrolling, setScrolling] = useState(false);
+
+  // 先頭に見えているセクションの月を現在月にする（React Compiler が identity を安定化）
+  const handleViewable = (info: {
+    viewableItems: { section?: { title: string } }[];
+  }) => {
+    const s = info.viewableItems.find((v) => v.section)?.section;
+    if (s) setActiveMonth(s.title);
+  };
+
+  const showPill = () => {
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    setScrolling(true);
+  };
+  const hidePillSoon = () => {
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    hideTimer.current = setTimeout(() => setScrolling(false), 600);
+  };
+
+  const jumpToMonth = (sectionIndex: number) => {
+    listRef.current?.scrollToLocation({
+      sectionIndex,
+      itemIndex: 0,
+      animated: true,
+      viewPosition: 0,
+    });
+  };
 
   const [selecting, setSelectingRaw] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -184,18 +222,68 @@ export function SelectablePhotoGrid({
         </View>
       )}
 
+      {/* 上部：横スクロールの月バー（タップでその月へジャンプ） */}
+      {showMonthBar && sections.length > 0 && (
+        <View style={styles.monthBarWrap}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.monthBar}
+            keyboardShouldPersistTaps="handled"
+          >
+            {sections.map((s, i) => (
+              <Pressable
+                key={s.title}
+                onPress={() => jumpToMonth(i)}
+                style={[
+                  styles.monthChip,
+                  activeMonth === s.title && styles.monthChipOn,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.monthChipText,
+                    activeMonth === s.title && styles.monthChipTextOn,
+                  ]}
+                >
+                  {s.title}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      )}
+
+      {/* スクロール中だけ中央に現在月のピルを出す（月バー有効時） */}
+      {showMonthBar && scrolling && activeMonth !== "" && (
+        <View style={styles.floatingPill} pointerEvents="none">
+          <Text style={styles.sectionHeaderText}>{activeMonth}</Text>
+        </View>
+      )}
+
       <SectionList
+        ref={listRef}
         sections={sections}
         keyExtractor={(row) => row.map((p) => p.id).join("-")}
         contentContainerStyle={[styles.grid, selecting && styles.gridSelecting]}
-        stickySectionHeadersEnabled
+        stickySectionHeadersEnabled={!showMonthBar}
         ListHeaderComponent={headerComponent}
         ListEmptyComponent={emptyComponent}
-        renderSectionHeader={({ section }) => (
-          <View style={styles.sectionHeader} pointerEvents="none">
-            <Text style={styles.sectionHeaderText}>{section.title}</Text>
-          </View>
-        )}
+        onViewableItemsChanged={showMonthBar ? handleViewable : undefined}
+        viewabilityConfig={VIEW_CONFIG}
+        scrollEventThrottle={16}
+        onScrollBeginDrag={showMonthBar ? showPill : undefined}
+        onScrollEndDrag={showMonthBar ? hidePillSoon : undefined}
+        onMomentumScrollBegin={showMonthBar ? showPill : undefined}
+        onMomentumScrollEnd={showMonthBar ? hidePillSoon : undefined}
+        onScrollToIndexFailed={() => {}}
+        renderSectionHeader={({ section }) =>
+          showMonthBar ? null : (
+            <View style={styles.sectionHeader} pointerEvents="none">
+              <Text style={styles.sectionHeaderText}>{section.title}</Text>
+            </View>
+          )
+        }
         renderItem={({ item: row }) => (
           <View style={styles.rowContainer}>
             {row.map((p) => (
@@ -383,6 +471,42 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: GAP,
     marginBottom: GAP,
+  },
+  // 上部の横スクロール月バー
+  monthBarWrap: {
+    borderBottomWidth: 1,
+    borderBottomColor: "#f0f0f0",
+  },
+  monthBar: {
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 8,
+  },
+  monthChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+    backgroundColor: "#f1f1f3",
+  },
+  monthChipOn: {
+    backgroundColor: "#208AEF",
+  },
+  monthChipText: {
+    fontSize: 13,
+    color: "#555",
+    fontWeight: "600",
+  },
+  monthChipTextOn: {
+    color: "#fff",
+  },
+  // スクロール中に中央上部へ出す現在月ピル
+  floatingPill: {
+    position: "absolute",
+    top: 60,
+    left: 0,
+    right: 0,
+    alignItems: "center",
+    zIndex: 5,
   },
   // 年月は画像に被せる小さな中央ピル（一覧のスペースを最大化）
   sectionHeader: {
