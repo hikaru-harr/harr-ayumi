@@ -16,16 +16,19 @@ async function hashPassword(pw: string): Promise<string> {
 }
 
 // 共有の箱を作る
-export async function createShare(name: string): Promise<void> {
+// 共有(箱)を作り、その id を返す（作成直後にリンク発行する等で使う）
+export async function createShare(name: string): Promise<string> {
   const { data: userData } = await supabase.auth.getUser();
   const userId = userData.user?.id;
   if (!userId) throw new Error("未ログインです");
 
-  const { error } = await supabase.from("shares").insert({
-    user_id: userId,
-    name,
-  });
+  const { data, error } = await supabase
+    .from("shares")
+    .insert({ user_id: userId, name })
+    .select("id")
+    .single();
   if (error) throw error;
+  return data.id as string;
 }
 
 // 自分の共有を新しい順で取得
