@@ -15,6 +15,7 @@ import {
   getShare,
   publishShare,
   unpublishShare,
+  deleteShare,
   type Share,
 } from "@/lib/shares";
 import { SelectablePhotoGrid } from "@/components/SelectablePhotoGrid";
@@ -43,6 +44,8 @@ export default function ShareDetail() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deletingShare, setDeletingShare] = useState(false);
 
   useEffect(() => {
     if (!id) return;
@@ -79,6 +82,19 @@ export default function ShareDetail() {
       setTimeout(() => setToast(null), 2000);
     } catch (e: any) {
       console.warn("unpublishShare failed:", e?.message ?? e);
+    }
+  };
+
+  const handleDeleteShare = async () => {
+    if (!id) return;
+    setDeletingShare(true);
+    try {
+      await deleteShare(id);
+      setConfirmDeleteOpen(false);
+      router.back(); // 共有一覧へ戻る
+    } catch (e: any) {
+      console.warn("deleteShare failed:", e?.message ?? e);
+      setDeletingShare(false);
     }
   };
 
@@ -228,8 +244,51 @@ export default function ShareDetail() {
                 <Text style={styles.unpublishText}>共有リンクを解除</Text>
               </Pressable>
             )}
+            <Pressable
+              onPress={() => {
+                setModalOpen(false);
+                setConfirmDeleteOpen(true);
+              }}
+              style={styles.deleteShareBtn}
+            >
+              <Ionicons name="trash-outline" size={16} color="#E5484D" />
+              <Text style={styles.deleteShareText}>この共有を削除</Text>
+            </Pressable>
           </Pressable>
         </Pressable>
+      </Modal>
+
+      {/* 共有の削除確認 */}
+      <Modal
+        visible={confirmDeleteOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => !deletingShare && setConfirmDeleteOpen(false)}
+      >
+        <View style={styles.confirmBackdrop}>
+          <View style={styles.confirmBox}>
+            <Text style={styles.confirmTitle}>共有を削除</Text>
+            <Text style={styles.confirmMsg}>
+              この共有を削除しますか？写真は削除されず、他の共有やタイムラインには残ります。
+            </Text>
+            <View style={styles.confirmRow}>
+              <Pressable
+                onPress={() => setConfirmDeleteOpen(false)}
+                disabled={deletingShare}
+                hitSlop={8}
+              >
+                <Text style={styles.confirmCancel}>キャンセル</Text>
+              </Pressable>
+              <Pressable
+                onPress={handleDeleteShare}
+                disabled={deletingShare}
+                hitSlop={8}
+              >
+                <Text style={styles.confirmDelete}>削除</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
       </Modal>
     </View>
   );
@@ -261,6 +320,46 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   unpublishText: { color: "#d00", fontSize: 13 },
+  deleteShareBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 8,
+    marginTop: 4,
+    borderTopWidth: 1,
+    borderTopColor: "#eee",
+  },
+  deleteShareText: { color: "#E5484D", fontSize: 14, fontWeight: "600" },
+  confirmBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.4)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 32,
+  },
+  confirmBox: {
+    width: "100%",
+    maxWidth: 340,
+    backgroundColor: "#fff",
+    borderRadius: 14,
+    padding: 20,
+  },
+  confirmTitle: { fontSize: 16, fontWeight: "700", marginBottom: 8 },
+  confirmMsg: {
+    fontSize: 14,
+    color: "#444",
+    lineHeight: 20,
+    marginBottom: 20,
+  },
+  confirmRow: {
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    alignItems: "center",
+    gap: 24,
+  },
+  confirmCancel: { color: "#888", fontSize: 15, fontWeight: "600" },
+  confirmDelete: { color: "#E5484D", fontSize: 15, fontWeight: "700" },
   toast: {
     position: "absolute",
     bottom: 40,

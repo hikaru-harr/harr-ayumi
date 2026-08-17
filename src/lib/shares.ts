@@ -137,6 +137,26 @@ export async function removeMemoriesFromShare(
   }
 }
 
+// 共有(箱)そのものを削除する。写真は消さない＝先に全 memory から shareId を外して
+// 孤立参照を残さず、その後 shares 行を削除する。RLSで自分の共有のみ可。
+export async function deleteShare(shareId: string): Promise<void> {
+  const { data, error } = await supabase
+    .from("memories")
+    .select("id")
+    .contains("share_ids", [shareId]);
+  if (error) throw error;
+  await removeMemoriesFromShare(
+    shareId,
+    (data ?? []).map((m) => m.id),
+  );
+
+  const { error: delErr } = await supabase
+    .from("shares")
+    .delete()
+    .eq("id", shareId);
+  if (delErr) throw delErr;
+}
+
 export type PublicShareItem = {
   id: string;
   type: "image" | "video";

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useCallback } from "react";
 import {
   View,
   Text,
@@ -7,7 +7,7 @@ import {
   FlatList,
   StyleSheet,
 } from "react-native";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { createShare, listShares, type Share } from "@/lib/shares";
 
 export default function SharesScreen() {
@@ -20,9 +20,12 @@ export default function SharesScreen() {
       .catch((e) => console.warn("listShares failed:", e?.message ?? e));
   };
 
-  useEffect(() => {
-    reload();
-  }, []);
+  // タブに戻るたび最新化（共有の作成/削除に追従）
+  useFocusEffect(
+    useCallback(() => {
+      reload();
+    }, []),
+  );
 
   const handleCreate = async () => {
     const trimmed = name.trim();
