@@ -319,7 +319,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingVertical: 8,
   },
-  unpublishText: { color: "#d00", fontSize: 13 },
+  unpublishText: { color: "#E5484D", fontSize: 13 },
   deleteShareBtn: {
     flexDirection: "row",
     alignItems: "center",

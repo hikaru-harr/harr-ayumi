@@ -67,7 +67,7 @@ export function TagSheet({ initialTags, saving, onCancel, onSave }: Props) {
                     placeholder="タグ名"
                   />
                   <Pressable onPress={() => removeDraft(i)} hitSlop={8}>
-                    <Ionicons name="close-circle" size={22} color="#c00" />
+                    <Ionicons name="close-circle" size={22} color="#E5484D" />
                   </Pressable>
                 </View>
               ))

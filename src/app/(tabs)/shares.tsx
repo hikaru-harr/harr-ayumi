@@ -103,7 +103,7 @@ export default function SharesScreen() {
               accessibilityRole="button"
               accessibilityLabel={`${item.name} を削除`}
             >
-              <Ionicons name="trash-outline" size={18} color="#bbb" />
+              <Ionicons name="trash-outline" size={18} color="#E5484D" />
             </Pressable>
           </View>
         )}
