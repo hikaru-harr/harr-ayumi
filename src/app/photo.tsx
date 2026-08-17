@@ -11,6 +11,7 @@ import {
   setFavorite,
 } from "@/lib/memories";
 import { TagSheet } from "@/components/TagSheet";
+import { log, errMsg } from "@/lib/logger";
 
 export default function PhotoScreen() {
   const { id, type } = useLocalSearchParams<{ id: string; type: string }>();
@@ -44,7 +45,7 @@ export default function PhotoScreen() {
             .catch(() => {});
         }
       })
-      .catch((e) => console.warn("getMemoryMedia failed:", e?.message ?? e));
+      .catch((e) => log.warn("photo", `getMemoryMedia failed: ${errMsg(e)}`));
     return () => {
       active = false;
     };
@@ -64,7 +65,7 @@ export default function PhotoScreen() {
       .then((t) => {
         if (active) setTags(t);
       })
-      .catch((e) => console.warn("getMemoryTags failed:", e?.message ?? e))
+      .catch((e) => log.warn("photo", `getMemoryTags failed: ${errMsg(e)}`))
       .finally(() => {
         if (active) setLoading(false);
       });
@@ -82,7 +83,7 @@ export default function PhotoScreen() {
       setTags(saved);
       setModalOpen(false);
     } catch (e: any) {
-      console.warn("updateMemoryTags failed:", e?.message ?? e);
+      log.warn("photo", `updateMemoryTags failed: ${errMsg(e)}`);
     } finally {
       setSaving(false);
     }
@@ -93,7 +94,7 @@ export default function PhotoScreen() {
     const next = !favorite;
     setFavoriteState(next);
     setFavorite(id, next).catch((e) => {
-      console.warn("setFavorite failed:", e?.message ?? e);
+      log.warn("photo", `setFavorite failed: ${errMsg(e)}`);
       setFavoriteState(!next);
     });
   };

@@ -17,6 +17,7 @@ import {
   deleteShare,
   type Share,
 } from "@/lib/shares";
+import { log, errMsg } from "@/lib/logger";
 
 const DAY = 86400000;
 const PRESETS = [
@@ -42,7 +43,7 @@ export default function SharesScreen() {
   const reload = () => {
     listShares()
       .then(setShares)
-      .catch((e) => console.warn("listShares failed:", e?.message ?? e));
+      .catch((e) => log.warn("shares", `listShares failed: ${errMsg(e)}`));
   };
 
   // タブに戻るたび最新化（共有の作成/削除に追従）
@@ -74,7 +75,7 @@ export default function SharesScreen() {
       setCreateOpen(false);
       reload();
     } catch (e: any) {
-      console.warn("createShare failed:", e?.message ?? e);
+      log.warn("shares", `createShare failed: ${errMsg(e)}`);
     } finally {
       setCreating(false);
     }
@@ -88,7 +89,7 @@ export default function SharesScreen() {
       setConfirmShare(null);
       reload();
     } catch (e: any) {
-      console.warn("deleteShare failed:", e?.message ?? e);
+      log.warn("shares", `deleteShare failed: ${errMsg(e)}`);
     } finally {
       setDeleting(false);
     }

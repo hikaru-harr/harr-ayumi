@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import { guessExt, type UploadInput } from "@/lib/media";
+import { log, errMsg } from "@/lib/logger";
 
 export type { UploadInput };
 
@@ -71,7 +72,7 @@ export function enqueueTagging(memoryId: string, image?: string): void {
         body: image ? { memoryId, image } : { memoryId },
       });
       if (error) {
-        console.warn("tagging failed:", memoryId, error.message ?? error);
+        log.warn("tag", `tagging failed ${memoryId}: ${errMsg(error)}`);
       }
     })
     .catch(() => {}); // 直前の失敗で連鎖を止めない
@@ -164,7 +165,7 @@ export async function deleteMemories(ids: string[]): Promise<void> {
   if (keys.length > 0) {
     // 実体削除は best-effort（失敗しても行削除は進める＝ユーザーの意図を優先）
     const rm = await supabase.storage.from("memories").remove(keys);
-    if (rm.error) console.warn("storage remove failed:", rm.error.message);
+    if (rm.error) log.warn("storage", `remove failed: ${rm.error.message}`);
   }
 
   const del = await supabase.from("memories").delete().in("id", ids);

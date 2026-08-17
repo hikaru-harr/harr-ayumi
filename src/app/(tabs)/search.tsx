@@ -15,6 +15,7 @@ import { listMemories } from "@/lib/memories";
 import { filterPhotos, type Photo } from "@/lib/timeline";
 import { addRecent, removeRecent } from "@/lib/search-history";
 import { SelectablePhotoGrid } from "@/components/SelectablePhotoGrid";
+import { log, errMsg } from "@/lib/logger";
 
 const HISTORY_KEY = "ayumi.searchHistory";
 // Web(React Native Web)のTextInputに付くブラウザ既定のフォーカスアウトラインを消す。
@@ -48,7 +49,7 @@ export default function Search() {
             })),
           );
         })
-        .catch((e) => console.warn("listMemories failed:", e?.message ?? e));
+        .catch((e) => log.warn("search", `listMemories failed: ${errMsg(e)}`));
       AsyncStorage.getItem(HISTORY_KEY)
         .then((raw) => {
           if (active && raw) setHistory(JSON.parse(raw));

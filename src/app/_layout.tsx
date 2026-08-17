@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Stack } from "expo-router";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
+import { log } from "@/lib/logger";
 
 // ディープリンク/リロードで詳細に直接入っても (tabs) をアンカーにして戻れるようにする
 export const unstable_settings = {
@@ -13,6 +14,7 @@ export default function RootLayout() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    log.info("app", "started");
     // 起動時に現在のセッションを取得
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session);
@@ -20,6 +22,7 @@ export default function RootLayout() {
     });
     // ログイン/ログアウトの変化を監視
     const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => {
+      log.info("auth", s ? "signed in" : "signed out");
       setSession(s);
     });
     return () => sub.subscription.unsubscribe();
@@ -40,6 +43,10 @@ export default function RootLayout() {
         <Stack.Screen
           name="shares/[id]"
           options={{ title: "共有", headerBackTitle: "戻る" }}
+        />
+        <Stack.Screen
+          name="logs"
+          options={{ title: "ログ", headerBackTitle: "戻る" }}
         />
       </Stack.Protected>
 

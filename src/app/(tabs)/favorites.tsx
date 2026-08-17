@@ -4,6 +4,7 @@ import { router, useFocusEffect } from "expo-router";
 import { listFavorites } from "@/lib/memories";
 import { type Photo } from "@/lib/timeline";
 import { SelectablePhotoGrid } from "@/components/SelectablePhotoGrid";
+import { log, errMsg } from "@/lib/logger";
 
 // お気に入り（is_favorite=true）だけを共通グリッドで表示。長押しで選択→共有/削除も可能。
 // ★の変更に追従するためフォーカス毎に再取得。
@@ -28,7 +29,7 @@ export default function Favorites() {
             })),
           );
         })
-        .catch((e) => console.warn("listFavorites failed:", e?.message ?? e));
+        .catch((e) => log.warn("favorites", `listFavorites failed: ${errMsg(e)}`));
       return () => {
         active = false;
       };

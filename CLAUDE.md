@@ -97,6 +97,7 @@ npx supabase functions deploy tag  # 単一関数を本番へデプロイ（shar
 - **実験的機能が有効**（`app.json`）: `typedRoutes`（ルートの型安全）、`reactCompiler`（React Compiler による自動メモ化 — 手動の `useMemo`/`useCallback` は原則不要）。
 - **TypeScript strict** 有効。
 - **共通コンポーネント（`src/components/`）**: `PhotoCell`（グリッド1枚＝画像・選択チェック・動画/失敗オーバーレイ）、`TagSheet`（タグ編集ボトムシート）、`SelectablePhotoGrid`（**長押し選択→下部メニューで共有/削除**まで内包したグリッド。タイムライン `index.tsx`・検索 `search.tsx`・お気に入り `favorites.tsx` が共用。親は `photos`/`onPressPhoto`/`onRetry`/`onDeleted`/`onSelectingChange`/`emptyComponent` を渡すだけ。`showMonthBar` でタイムライン専用の**上部横スクロール月バー**（タップで `scrollToLocation` ジャンプ）＋スクロール中だけ中央に現在月ピルを出す。`shareId`/`headerComponent`/`onRemovedFromShare` で共有詳細モード）。
+- **ロギング**: `src/lib/logger.ts` の `log.info/warn/error(tag, msg)` を使う（console にも出しつつ直近200件をリングバッファ保持）。エラーは `errMsg(e)` で整形。アプリ内の**ログ画面 `src/app/logs.tsx`**（設定タブ→「ログ」）で端末上から確認できる。散在していた `console.warn` は全てこの `log` 経由に統一済み。Edge Function（`tag`/`share`）のログは Supabase ダッシュボード（Functions → Logs）で見る。
 - 想定ディレクトリ（README 記載、未作成のものを含む）: `src/constants/`・`src/hooks/`（テーマ・フック）。
 
 ## 環境変数

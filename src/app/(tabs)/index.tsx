@@ -13,6 +13,7 @@ import {
 } from "@/lib/memories";
 import { parseExifDate, type Photo } from "@/lib/timeline";
 import { SelectablePhotoGrid } from "@/components/SelectablePhotoGrid";
+import { log, errMsg } from "@/lib/logger";
 
 // タグ付け用に画像を縮小した base64 データURLを作る（原本は別途Storageに保存済み）。
 // フル解像度(数MB)を関数へ送るとローカル edge-runtime のメモリ上限に達するため縮小する。
@@ -49,7 +50,7 @@ export default function Index() {
           })),
         ),
       )
-      .catch((e) => console.warn("listMemories failed:", e?.message ?? e));
+      .catch((e) => log.warn("timeline", `listMemories failed: ${errMsg(e)}`));
   }, []);
 
   const notify = (msg: string) => {
@@ -80,13 +81,13 @@ export default function Index() {
           try {
             enqueueTagging(realId, await makeTagImage(photo.uri));
           } catch (e) {
-            console.warn("makeTagImage failed:", e);
+            log.warn("timeline", `makeTagImage failed: ${errMsg(e)}`);
             enqueueTagging(realId);
           }
         }
       })
       .catch((e) => {
-        console.warn("upload failed:", e?.message ?? e);
+        log.warn("timeline", `upload failed: ${errMsg(e)}`);
         setStatus(photo.id, "failed");
       });
 

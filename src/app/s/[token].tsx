@@ -13,6 +13,7 @@ import { Stack, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import JSZip from "jszip";
 import { fetchPublicShare, type PublicShareItem } from "@/lib/shares";
+import { log, errMsg } from "@/lib/logger";
 
 const GAP = 2;
 const COLUMNS = 3;
@@ -103,7 +104,7 @@ export default function PublicShare() {
     try {
       await downloadAll(state.items, state.name ?? "share");
     } catch (e: any) {
-      console.warn("zip failed:", e?.message ?? e);
+      log.warn("public", `zip failed: ${errMsg(e)}`);
     }
     setZipping(false);
   };
@@ -129,7 +130,7 @@ export default function PublicShare() {
     try {
       await downloadAll(picked, state.name ?? "share");
     } catch (e: any) {
-      console.warn("zip failed:", e?.message ?? e);
+      log.warn("public", `zip failed: ${errMsg(e)}`);
     }
     setZipping(false);
     exitSelect();

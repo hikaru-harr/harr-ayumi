@@ -20,6 +20,7 @@ import {
 } from "@/lib/shares";
 import { COLUMNS, buildSections, type Photo } from "@/lib/timeline";
 import { PhotoCell } from "@/components/PhotoCell";
+import { log, errMsg } from "@/lib/logger";
 
 const GAP = 2;
 const UUID_RE =
@@ -136,7 +137,7 @@ export function SelectablePhotoGrid({
       setShares(await listShares());
       setShareModalOpen(true);
     } catch (e: any) {
-      console.warn("listShares failed:", e?.message ?? e);
+      log.warn("grid", `listShares failed: ${errMsg(e)}`);
     }
   };
 
@@ -148,7 +149,7 @@ export function SelectablePhotoGrid({
       exitSelect();
       notify(`${ids.length}件を共有に追加しました`);
     } catch (e: any) {
-      console.warn("addMemoriesToShare failed:", e?.message ?? e);
+      log.warn("grid", `addMemoriesToShare failed: ${errMsg(e)}`);
     }
   };
 
@@ -182,7 +183,7 @@ export function SelectablePhotoGrid({
           : `${deletable.length}件を削除しました`,
       );
     } catch (e: any) {
-      console.warn("deleteMemories failed:", e?.message ?? e);
+      log.warn("grid", `deleteMemories failed: ${errMsg(e)}`);
       notify("削除に失敗しました");
     } finally {
       setDeleting(false);
@@ -199,7 +200,7 @@ export function SelectablePhotoGrid({
       exitSelect();
       notify(`${ids.length}件を共有から外しました`);
     } catch (e: any) {
-      console.warn("removeMemoriesFromShare failed:", e?.message ?? e);
+      log.warn("grid", `removeMemoriesFromShare failed: ${errMsg(e)}`);
     }
   };
 

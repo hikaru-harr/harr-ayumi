@@ -19,6 +19,7 @@ import {
   type Share,
 } from "@/lib/shares";
 import { SelectablePhotoGrid } from "@/components/SelectablePhotoGrid";
+import { log, errMsg } from "@/lib/logger";
 
 const DAY = 86400000;
 
@@ -51,10 +52,10 @@ export default function ShareDetail() {
     if (!id) return;
     listShareMemories(id)
       .then(setItems)
-      .catch((e) => console.warn("listShareMemories failed:", e?.message ?? e));
+      .catch((e) => log.warn("share", `listShareMemories failed: ${errMsg(e)}`));
     getShare(id)
       .then(setShare)
-      .catch((e) => console.warn("getShare failed:", e?.message ?? e));
+      .catch((e) => log.warn("share", `getShare failed: ${errMsg(e)}`));
   }, [id]);
 
   const handlePublish = async () => {
@@ -69,7 +70,7 @@ export default function ShareDetail() {
       setToast(wasPublished ? "更新しました" : "共有リンクを発行しました");
       setTimeout(() => setToast(null), 2000);
     } catch (e: any) {
-      console.warn("publishShare failed:", e?.message ?? e);
+      log.warn("share", `publishShare failed: ${errMsg(e)}`);
     }
   };
 
@@ -81,7 +82,7 @@ export default function ShareDetail() {
       setToast("解除しました");
       setTimeout(() => setToast(null), 2000);
     } catch (e: any) {
-      console.warn("unpublishShare failed:", e?.message ?? e);
+      log.warn("share", `unpublishShare failed: ${errMsg(e)}`);
     }
   };
 
@@ -93,7 +94,7 @@ export default function ShareDetail() {
       setConfirmDeleteOpen(false);
       router.back(); // 共有一覧へ戻る
     } catch (e: any) {
-      console.warn("deleteShare failed:", e?.message ?? e);
+      log.warn("share", `deleteShare failed: ${errMsg(e)}`);
       setDeletingShare(false);
     }
   };
@@ -116,7 +117,7 @@ export default function ShareDetail() {
       setToast("コピーしました");
       setTimeout(() => setToast(null), 2000);
     } catch (e: any) {
-      console.warn("copy failed:", e?.message ?? e);
+      log.warn("share", `copy failed: ${errMsg(e)}`);
     }
   };
 
