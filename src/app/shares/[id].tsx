@@ -111,7 +111,7 @@ export default function ShareDetail() {
 
   // 共有リンクの操作は画面下部の固定バーに集約（下端に届きやすく）
   const bottomBar = (
-    <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 12 }]}>
+    <View style={[styles.bottomBar, { bottom: insets.bottom + 12 }]}>
       {shareUrl ? (
         <>
           <View style={styles.metaRow}>
@@ -238,23 +238,21 @@ export default function ShareDetail() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   empty: { textAlign: "center", marginTop: 24, color: "#888" },
-  // 画面下部に固定する共有リンクの操作バー
+  // タブのフッターと同様、下端から浮かせた半透明の角丸バー
   bottomBar: {
     position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: "#fff",
-    borderTopWidth: 1,
-    borderTopColor: "#eee",
+    left: 16,
+    right: 16,
+    // bottom はインラインで safe-area 分を足す
+    backgroundColor: "rgba(255,255,255,0.92)",
+    borderRadius: 24,
     paddingHorizontal: 16,
-    paddingTop: 12,
+    paddingVertical: 12,
     gap: 10,
-    // 上向きの影で浮かせる
     shadowColor: "#000",
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: -2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
     elevation: 8,
   },
   meta: { fontSize: 12, color: "#888" },
